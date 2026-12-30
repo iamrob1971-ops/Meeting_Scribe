@@ -170,6 +170,24 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
   textarea.page{max-height:45vh;padding:14px}
   .out{max-height:none}
 }
+/* Phase M1 capture and AI tools */
+.ai-profile{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:8px}
+.ai-profile.free{background:#f0fdf4}.ai-profile.paid{background:#eff6ff}
+.ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ai-status{padding:8px 20px;background:#f8fafc;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.ai-preview{margin:10px 20px;padding:12px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:8px;max-height:300px;overflow:auto;white-space:pre-wrap;font-size:13px}
+[hidden]{display:none!important}
+.snip-bar{display:flex;flex-wrap:wrap;gap:8px;padding:8px 20px;border-top:1px solid var(--line);background:#f8fafc}
+.snip-card{display:flex;gap:8px;align-items:center;max-width:100%;padding:6px;border:1px solid var(--line);border-radius:8px;background:white}
+.snip-card img{width:64px;height:48px;object-fit:contain;background:#f1f5f9;border-radius:4px}
+.snip-detail{display:grid;gap:3px;min-width:0;font-size:12px;overflow-wrap:anywhere}
+.snip-actions{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#mediaDlg input[type=text],#mediaDlg input[type=password],#mediaDlg input[type=url]{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px}
+#mediaDlg label{display:grid;gap:4px;font-size:13px}#mediaDlg .check{display:flex;align-items:center;gap:8px}
+#mediaProgress{white-space:pre-wrap;font-size:13px;color:var(--muted)}
+.focus-row{padding:8px 20px;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;align-items:center}
+.focus-row input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+@media(max-width:600px){.ai-grid{grid-template-columns:1fr}.focus-row{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -256,7 +274,11 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
       <div class="interim-preview" id="interimBox"></div>
     </div>
 
+    <div class="snip-bar" id="snipBar" hidden></div>
     <div class="actions">
+      <input type="file" id="snipInput" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
+      <button class="btn" id="attachSnipBtn" title="Attach screenshots, slides or images; paste directly into raw notes with Ctrl+V">🖼️ Attach Snip</button>
+      <button class="btn" id="attachMediaBtn" title="Import a publicly accessible media transcript using Supadata">🔗 Public Media Link</button>
       <input type="file" id="audioFileInput" multiple accept="audio/*,.wav,.mp3,.m4a,.aac,.webm,.ogg" style="display:none">
       
       <button class="btn" id="attachAudioBtn" title="Upload pre-recorded audio files (MP3, M4A, WAV, WebM). Slices in 5-minute chunks automatically!">
@@ -294,47 +316,39 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
       <select id="preset" aria-label="Meeting note style"></select>
       <button class="btn sm" id="editInst">Edit instructions</button>
     </div>
+    <label class="focus-row">Additional focus <input id="meetingFocus" placeholder="Optional focus for this meeting only"></label>
 
     <details class="cfg" id="cfg">
       <summary>AI provider &amp; settings</summary>
       <div class="cfg-body">
-        <label>AI Provider
-          <select id="prov">
-            <option value="gemini">Google Gemini (AI Studio Free Key)</option>
-            <option value="groq">Groq (text summaries; audio uses Gemini)</option>
-          </select>
+        <label>Session model tier
+          <select id="tier"><option value="free">Free Gemini (public / non-sensitive material only)</option><option value="paid">Paid Gemini only — no fallback to free</option></select>
         </label>
-
-        <!-- Personal Provider Settings -->
-        <p style="font-size:12px;color:var(--muted);margin:0">Audio transcription uses your personal Gemini API key even when Groq is selected for summaries.</p>
-
-        <div id="geminiCfg">
-          <label>Google Gemini API Key
-            <input type="password" id="geminiKey" autocomplete="off" placeholder="Paste Gemini API key">
+        <small>Use unpaid Gemini only for public or non-sensitive inputs. For confidential or personal material, use an approved paid service or keep the material local. Paid access is not a guarantee of employer authorization or availability. <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Gemini terms</a>.</small>
+        <div class="ai-profile free">
+          <strong>Free Gemini</strong>
+          <label>Free API key <input type="password" id="freeKey" autocomplete="off" placeholder="Paste your free Gemini key"></label>
+          <div class="ai-grid">
+            <label>Primary model <select id="freePrimary"></select></label>
+            <label>Fallback model <select id="freeFallback"></select></label>
+          </div>
+          <label>When the free model is busy
+            <select id="busyPolicy"><option value="auto_free">Auto-switch to free fallback; stop if exhausted</option><option value="ask">Ask before switching models (paid requires confirmation)</option></select>
           </label>
-          <label>Model
-            <select id="geminiModel"></select>
-          </label>
+          <button class="btn sm" id="checkFree" type="button">Verify Free Key &amp; List Models</button>
         </div>
-
-        <div id="groqCfg" style="display:none">
-          <label>Groq API Key
-            <input type="password" id="groqKey" autocomplete="off" placeholder="Paste Groq API key">
-          </label>
-          <label>Model
-            <select id="groqModel">
-              <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile (Recommended)</option>
-              <option value="llama-3.1-8b-instant">llama-3.1-8b-instant (Fastest)</option>
-            </select>
-          </label>
+        <div class="ai-profile paid">
+          <strong>Paid Gemini</strong>
+          <label>Paid API key <input type="password" id="paidKey" autocomplete="off" placeholder="Paste your billing-enabled key"></label>
+          <label>Paid model <select id="paidModel"></select></label>
+          <button class="btn sm" id="checkPaid" type="button">Verify Paid Key &amp; List Models</button>
         </div>
-
-        <div style="display:flex;gap:8px;align-items:center">
-          <button class="btn sm" id="checkKey" type="button">Test Provider Connection</button>
-          <label style="font-size:12px;margin:0;display:flex;align-items:center;gap:4px"><input type="checkbox" id="remember" checked> Remember on this device</label>
-        </div>
+        <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="remember" checked> Remember keys on this device</label>
       </div>
     </details>
+    <div id="aiStatus" class="ai-status" role="status">Ready · Gemini</div>
+    <div id="streamPreview" class="ai-preview" hidden aria-label="Streaming draft; existing summary not yet replaced"></div>
+    <div style="padding:0 20px 6px" id="cancelAIWrap" hidden><button class="btn sm" id="cancelAI" type="button">Cancel AI request</button></div>
 
     <div class="out" id="out" contenteditable="true" spellcheck="true" data-placeholder="Meeting minutes will appear here after clicking Summarize, or click/paste notes directly from Teams or Claude here..."></div>
 
@@ -393,6 +407,29 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
     <button class="btn" id="instCancel">Cancel</button>
   </div>
 </dialog>
+<dialog id="capacityDlg" aria-labelledby="capacityTitle">
+  <div class="dlg-h"><h2 id="capacityTitle">Gemini capacity limit</h2></div>
+  <div class="dlg-b"><p id="capacityText"></p><small>Paid requests may incur charges. No paid request is sent without your explicit decision.</small></div>
+  <div class="dlg-f">
+    <button class="btn" id="capacityFree">Switch to free fallback</button>
+    <button class="btn" id="capacityPaid">Use paid for this operation</button>
+    <button class="btn" id="capacityRetry">Retry current model once</button>
+    <button class="btn" id="capacityStop">Stop</button>
+  </div>
+</dialog>
+<dialog id="mediaDlg" aria-labelledby="mediaTitle">
+  <div class="dlg-h"><h2 id="mediaTitle">Public Media Link</h2><button class="btn sm" id="mediaClose">Close</button></div>
+  <div class="dlg-b">
+    <label>Public HTTPS media URL<input id="mediaUrl" type="url" placeholder="https://www.youtube.com/watch?v=..."></label>
+    <label>Supadata API key<input id="mediaKey" type="password" autocomplete="off"></label>
+    <label class="check"><input id="mediaRemember" type="checkbox" checked>Remember Supadata key on this device</label>
+    <label class="check"><input id="mediaGenerate" type="checkbox">Allow AI transcription if native captions are unavailable (additional credits may apply)</label>
+    <small>Only public media; do not enter private meetings, signed links or credentials. Imported text is appended to raw notes; summarize separately with your selected Gemini tier.</small>
+    <div id="mediaProgress" role="status"></div>
+  </div>
+  <div class="dlg-f"><button class="btn primary" id="mediaImport">Import Transcript</button><button class="btn" id="mediaCancel">Cancel</button></div>
+</dialog>
+<dialog id="snipDlg" aria-label="Attached image"><div class="dlg-h"><h2 id="snipTitle">Attached image</h2><button class="btn sm" id="snipClose">Close</button></div><div class="dlg-b"><img id="snipPreview" alt="Attached image preview" style="max-width:100%;max-height:70vh;object-fit:contain"></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -585,7 +622,7 @@ var BAKED_CUSTOM_PRESETS = {};
     if(this.value==='__new__'){
       openNewPresetModal();
     } else {
-      presetId=this.value;
+      presetId=this.value;scheduleSave();
     }
   });
 
@@ -690,7 +727,7 @@ var BAKED_CUSTOM_PRESETS = {};
     toast('Packaging master index.html with all custom presets baked in...');
     try {
       var customs=getCustomPresets();
-      var serializedCustoms=JSON.stringify(customs, null, 2);
+      var serializedCustoms=JSON.stringify(customs, null, 2).replace(/</g,'\\u003c');
 
       var res=await fetch(window.location.href);
       var srcText=await res.text();
@@ -756,7 +793,20 @@ var BAKED_CUSTOM_PRESETS = {};
     var words=val?val.split(/\s+/).length:0;
     $('words').textContent=words+' words';
     ['copyBtn','clearBtn','sumBtn'].forEach(function(id){$(id).disabled=!has});
-    if(typeof audioBusy!=='undefined'&&audioBusy){$('sumBtn').disabled=true;$('clearBtn').disabled=true}
+    var active=!!(aiOperation||audioBusy||mediaBusy||snipBusy);
+    $('sumBtn').disabled=active||(!has&&!snips.some(function(x){return x.include!==false}));
+    $('clearBtn').disabled=active||wantListening||(!has&&!snips.length&&!out.innerText.trim());
+    $('attachAudioBtn').disabled=active;
+    $('attachSnipBtn').disabled=active;
+    $('attachMediaBtn').disabled=active;
+    $('retryFailedBtn').disabled=active;
+    if($('recTranscribeBtn'))$('recTranscribeBtn').disabled=active||!!mediaRec;
+    $('discardFailedBtn').disabled=active;
+    $('sampleBtn').disabled=active;
+    $('restoreBtn').disabled=active||wantListening;
+    $('discardBtn').disabled=active;
+    ['tier','busyPolicy','freeKey','freePrimary','freeFallback','paidKey','paidModel','remember','checkFree','checkPaid'].forEach(function(id){$(id).disabled=!!(aiOperation||audioBusy||verifyingProfile)});
+    if(typeof renderSnipControls==='function')renderSnipControls(active);
     renderRibbon();
     scheduleSave();
   }
@@ -888,8 +938,9 @@ var BAKED_CUSTOM_PRESETS = {};
   function fileToBase64(blob) {
     return new Promise(function(resolve, reject){
       var reader = new FileReader();
-      reader.onloadend = function(){ resolve(reader.result.split(',')[1]); };
-      reader.onerror = reject;
+      reader.onload = function(){ if(typeof reader.result==='string')resolve(reader.result.split(',')[1]);else reject(Error('File could not be read.')); };
+      reader.onerror=function(){reject(reader.error||Error('File read failed'))};
+      reader.onabort=function(){reject(Error('File read cancelled'))};
       reader.readAsDataURL(blob);
     });
   }
@@ -973,30 +1024,12 @@ var BAKED_CUSTOM_PRESETS = {};
     }
   }
 
-  async function transcribeChunkWithActiveProvider(chunkPayload) {
-    var prompt = "Please provide an accurate, complete, verbatim transcript of all spoken dialogue in this audio segment. Do not summarize.";
-
-    var gemKey = ($('geminiKey').value || '').trim();
-    if (!gemKey) throw new Error("Please enter your Gemini API key under AI settings for audio transcription.");
-
-    var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent($('geminiModel').value || defaultGemini[0]) + ':generateContent', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gemKey },
-      body: JSON.stringify({
-        contents: [{
-          role: 'user',
-          parts: [
-            { inlineData: { mimeType: chunkPayload.mimeType, data: chunkPayload.base64 } },
-            { text: prompt }
-          ]
-        }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 8192 }
-      })
-    });
-
-    var data = await res.json();
-    if (!res.ok) throw new Error(data.error && data.error.message || ('Gemini Error: ' + res.status));
-    return data.candidates[0].content.parts.map(function(p){ return p.text || ''; }).join('').trim();
+  async function transcribeChunkWithActiveProvider(chunkPayload, route) {
+    var result=await runGemini(route,[
+      {inlineData:{mimeType:chunkPayload.mimeType,data:chunkPayload.base64}},
+      {text:'Provide an accurate, complete, verbatim transcript of spoken dialogue in this audio segment. Do not summarize. Mark uncertain words and avoid inventing speakers or text.'}
+    ],{temperature:0.1,maxOutputTokens:8192});
+    return result.text.trim();
   }
 
   /* Failed Audio Storage (IndexedDB) */
@@ -1049,13 +1082,16 @@ var BAKED_CUSTOM_PRESETS = {};
   async function keepFailed(fileName,chunk,err){
     var rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),fileName:fileName,label:chunk.label,
       chunkIndex:chunk.chunkIndex,totalChunks:chunk.totalChunks,mimeType:chunk.mimeType,blob:chunk.blob,
-      error:String((err&&err.message)||err),savedAt:Date.now()};
+      error:safeError(err),savedAt:Date.now()};
     var current=page.value.trim();
     page.value=(current?current+"\n\n":"")+failMarker(rec)+"\n";updateUI();
-    try{await faPut(rec)}catch(e2){page.value+="(Failed slice could not be saved for retry: "+e2.message+")\n"}
+    try{await faPut(rec)}catch(e2){page.value+="(Failed slice could not be saved for retry: "+safeError(e2)+")\n";updateUI();saveNow();throw Error('Failed audio slice could not be stored. Retain the original recording or file and try again.')}
+    saveNow();
   }
 
   async function runAudioJob(items){
+    if(audioBusy||aiOperation||mediaBusy||snipBusy)return null;
+    var route;try{route=createAIRoute('Audio transcription')}catch(e){toast(e.message);return null}
     audioQueueBar.style.display='flex';
     attachAudioBtn.disabled=true;$('retryFailedBtn').disabled=true;$('recTranscribeBtn').disabled=true;
     audioBusy=true;updateUI();
@@ -1076,7 +1112,7 @@ var BAKED_CUSTOM_PRESETS = {};
           var chunk=chunks[c];
           audioQueueText.textContent='['+fileLabel+'] Transcribing slice '+chunk.chunkIndex+'/'+chunk.totalChunks+' ('+chunk.label+')...';
           try{
-            insertTranscript(file.name,chunk,await transcribeChunkWithActiveProvider(chunk),null);
+            insertTranscript(file.name,chunk,await transcribeChunkWithActiveProvider(chunk,route),null);saveNow();
           }catch(err){
             failed++;fileFailed++;await keepFailed(file.name,chunk,err);
           }
@@ -1096,7 +1132,8 @@ var BAKED_CUSTOM_PRESETS = {};
     var files = Array.from(e.target.files);
     if (!files.length) return;
     audioFileInput.value = '';
-    var failed = await runAudioJob(files.map(function(f){return {file:f,label:'File'}}));
+    var failed;try{failed=await runAudioJob(files.map(function(f){return {file:f,label:'File'}}))}catch(e){toast('Audio processing failed: '+safeError(e));return}
+    if(failed===null)return;
     toast(failed ? (failed + ' slice(s) failed and saved. Use "Retry failed audio".') : 'All audio files processed!');
   });
 
@@ -1182,12 +1219,12 @@ var BAKED_CUSTOM_PRESETS = {};
     }
     var all=(await rcMetaAll()).filter(function(m){return m.bytes>0});
     if(!all.length){bar.style.display='none';return}
-    var mins=0,bytes=0,todo=0,interrupted=0;
-    all.forEach(function(m){mins+=recMinutes(m);bytes+=m.bytes;if(!m.transcribed)todo++;if(m.status==='recording')interrupted++});
+    var mins=0,bytes=0,todo=0,interrupted=0,retryNeeded=0;
+    all.forEach(function(m){mins+=recMinutes(m);bytes+=m.bytes;if(!m.transcribed)todo++;if(m.status==='recording')interrupted++;if(m.status==='retry-needed')retryNeeded++});
     txt.innerHTML='🎧 <b>'+all.length+' recording'+(all.length>1?'s':'')+' saved</b> ('+mins+' min, '+fmtBytes(bytes)+')'+
       (todo?' · '+todo+' without an AI transcript yet':' · AI transcript done')+
-      (interrupted?' · '+interrupted+' interrupted (still usable)':'');
-    $('recTranscribeBtn').disabled=audioBusy;$('recDownloadBtn').disabled=false;$('recDiscardBtn').disabled=false;
+      (interrupted?' · '+interrupted+' interrupted (still usable)':'')+(retryNeeded?' · '+retryNeeded+' with failed slices; use Retry failed audio':'');
+    $('recTranscribeBtn').disabled=!!(audioBusy||aiOperation||mediaBusy||snipBusy);$('recDownloadBtn').disabled=false;$('recDiscardBtn').disabled=false;
     bar.style.display='flex';
   }
 
@@ -1199,7 +1236,7 @@ var BAKED_CUSTOM_PRESETS = {};
   }
 
   $('recTranscribeBtn').addEventListener('click',async function(){
-    if(audioBusy||mediaRec)return;
+    if(audioBusy||mediaRec||aiOperation||mediaBusy||snipBusy)return;
     var all=(await rcMetaAll()).filter(function(m){return m.bytes>0}).sort(function(x,y){return x.startedAt-y.startedAt});
     var todo=all.filter(function(m){return !m.transcribed});
     if(!todo.length){
@@ -1217,9 +1254,10 @@ var BAKED_CUSTOM_PRESETS = {};
       var m=items[j].m;
       items[j]={file:await recordingFile(m),label:'Recording',
         sectionHeader:'--- [AI Transcript of Audio Recording · started '+recTime(m.startedAt)+' · '+recMinutes(m)+' min] ---',
-        onDone:(function(mm){return async function(){mm.transcribed=true;mm.status='done';await rcMetaPut(mm)}})(m)};
+        onDone:(function(mm){return async function(failed){mm.transcribed=true;mm.status=failed?'retry-needed':'done';await rcMetaPut(mm)}})(m)};
     }
-    var failed=await runAudioJob(items);
+    var failed;try{failed=await runAudioJob(items)}catch(e){toast('Audio processing failed: '+safeError(e));return}
+    if(failed===null)return;
     await renderRecBar();
     toast(failed?(failed+' slice(s) failed and saved. Use "Retry failed audio".'):'AI transcript added below the live dictation.');
   });
@@ -1239,6 +1277,239 @@ var BAKED_CUSTOM_PRESETS = {};
     await rcClear().catch(function(){});renderRecBar();toast('Recordings deleted');
   });
   renderRecBar();
+  renderFailedBar();
+
+  /* Phase M1: image snips stored as blobs in IndexedDB; autosave stores references. */
+  var snips=[],snipBusy=false,mediaBusy=false,mediaAbort=null;
+  var SNIP_DB='meetingScribe_snips_v1';
+  function snipTx(mode,fn){
+    return new Promise(function(resolve,reject){
+      var open=indexedDB.open(SNIP_DB,1);
+      open.onupgradeneeded=function(){open.result.createObjectStore('snips',{keyPath:'id'})};
+      open.onerror=function(){reject(open.error||Error('Image storage unavailable'))};
+      open.onsuccess=function(){
+        var db=open.result,tx=db.transaction('snips',mode),request=fn(tx.objectStore('snips'));
+        tx.oncomplete=function(){db.close();resolve(request.result)};
+        tx.onerror=tx.onabort=function(){db.close();reject(tx.error||Error('Image storage failed'))};
+      };
+    });
+  }
+  function snipId(){return 'snip_'+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'_'+Math.random().toString(36).slice(2))}
+  async function compressSnip(file){
+    if(!/^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.type))throw Error('Choose a PNG, JPEG, WebP, GIF or BMP image.');
+    if(file.size>25*1024*1024)throw Error('Image exceeds 25 MB; crop or resize before attaching.');
+    var url=URL.createObjectURL(file);
+    try{
+      var img=await new Promise(function(resolve,reject){var i=new Image();i.onload=function(){resolve(i)};i.onerror=function(){reject(Error('Image could not be decoded'))};i.src=url});
+      if(!img.naturalWidth||!img.naturalHeight)throw Error('Image has no readable dimensions.');
+      var ratio=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight));
+      var cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(img.naturalWidth*ratio));cv.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+      var ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(img,0,0,cv.width,cv.height);
+      var blob=await new Promise(function(resolve,reject){cv.toBlob(function(b){b?resolve(b):reject(Error('Image compression failed'))},'image/jpeg',0.88)});
+      return {id:snipId(),name:file.name||'Screenshot',blob:blob,include:true,createdAt:Date.now()};
+    }finally{URL.revokeObjectURL(url)}
+  }
+  function snipObjectUrl(x){if(!x.url)x.url=URL.createObjectURL(x.blob);return x.url}
+  function renderSnipControls(active){
+    $('snipBar').querySelectorAll('button,input').forEach(function(el){el.disabled=active});
+  }
+  function renderSnips(){
+    var bar=$('snipBar');bar.replaceChildren();bar.hidden=!snips.length;
+    snips.forEach(function(x,i){
+      var card=document.createElement('div');card.className='snip-card';
+      var view=document.createElement('button');view.className='btn sm';view.title='Preview image';
+      var img=document.createElement('img');img.src=snipObjectUrl(x);img.alt=x.name;view.append(img);
+      view.onclick=function(){$('snipTitle').textContent=x.name;$('snipPreview').src=snipObjectUrl(x);$('snipDlg').showModal()};
+      var details=document.createElement('div');details.className='snip-detail';
+      var name=document.createElement('strong');name.textContent='Snip '+(i+1)+' · '+x.name;
+      var size=document.createElement('small');size.textContent=Math.max(1,Math.round(x.blob.size/1024))+' KB · local';
+      var actions=document.createElement('div');actions.className='snip-actions';
+      var check=document.createElement('input');check.type='checkbox';check.checked=x.include!==false;
+      var label=document.createElement('label');label.title='Include this image in the next AI summary';label.append(check,document.createTextNode(' Include'));
+      check.onchange=async function(){x.include=check.checked;try{await snipTx('readwrite',function(st){return st.put({id:x.id,name:x.name,blob:x.blob,include:x.include,createdAt:x.createdAt})})}catch(e){toast('Image selection not persisted: '+safeError(e))}updateUI();saveNow()};
+      var ocr=document.createElement('button');ocr.className='btn sm';ocr.textContent='Extract text';ocr.title='Send this snip to selected Gemini profile for on-demand OCR';
+      ocr.onclick=function(){extractSnip(x)};
+      var del=document.createElement('button');del.className='btn sm';del.textContent='Remove';
+      del.onclick=function(){
+        snips=snips.filter(function(y){return y.id!==x.id});if(x.url)URL.revokeObjectURL(x.url);
+        renderSnips();updateUI();saveNow();
+        // Keep assets referenced by a pending restore snapshot until that draft is resolved.
+        if(!(pendingPrev&&((pendingPrev.snipIds||[]).includes(x.id))))snipTx('readwrite',function(st){return st.delete(x.id)}).catch(function(){});
+      };
+      actions.append(label,ocr,del);details.append(name,size,actions);card.append(view,details);bar.append(card);
+    });
+    renderSnipControls(!!(aiOperation||audioBusy||mediaBusy||snipBusy));
+  }
+  function clearSnips(){
+    var ids=snips.map(function(x){if(x.url)URL.revokeObjectURL(x.url);return x.id});
+    snips=[];renderSnips();
+    ids.forEach(function(id){if(!(pendingPrev&&(pendingPrev.snipIds||[]).includes(id)))snipTx('readwrite',function(st){return st.delete(id)}).catch(function(){})});
+  }
+  async function restoreSnips(ids){
+    var results=await Promise.all(ids.map(function(id){return snipTx('readonly',function(st){return st.get(id)})}));
+    if(results.some(function(x){return !x}))throw Error('One or more locally saved images are missing. Existing draft was preserved.');
+    snips.forEach(function(x){if(x.url)URL.revokeObjectURL(x.url)});snips=results;renderSnips();
+  }
+  async function addSnips(files){
+    if(aiOperation||audioBusy||mediaBusy||snipBusy)return;
+    snipBusy=true;updateUI();
+    try{
+      for(var file of files){
+        if(snips.length>=15){toast('Maximum 15 snips per local session; remove an image to add another.');break}
+        try{
+          var x=await compressSnip(file);
+          var total=snips.reduce(function(n,y){return n+y.blob.size},0);
+          if(total+x.blob.size>12*1024*1024)throw Error('Snips exceed 12 MB compressed; remove or resize one.');
+          await snipTx('readwrite',function(st){return st.put(x)});
+          snips.push(x);renderSnips();saveNow();
+        }catch(e){toast('Could not attach '+file.name+': '+safeError(e))}
+      }
+    }finally{snipBusy=false;updateUI()}
+  }
+  $('attachSnipBtn').onclick=function(){$('snipInput').click()};
+  $('snipInput').onchange=function(){var files=Array.from(this.files);this.value='';addSnips(files)};
+  page.addEventListener('paste',function(e){
+    var files=Array.from(e.clipboardData?.items||[]).filter(function(i){return i.kind==='file'&&i.type.startsWith('image/')}).map(function(i){return i.getAsFile()}).filter(Boolean);
+    if(files.length){if(!e.clipboardData.getData('text/plain'))e.preventDefault();addSnips(files)}
+  });
+  $('snipClose').onclick=function(){$('snipDlg').close();$('snipPreview').removeAttribute('src')};
+  async function extractSnip(x){
+    var ctx;try{ctx=beginAI('Snip OCR')}catch(e){toast(safeError(e));return}
+    try{
+      var result=await runGemini(ctx.route,[{inlineData:{mimeType:x.blob.type,data:await fileToBase64(x.blob)}},{text:'Transcribe the visible text as faithfully as possible. Preserve headings, table structure and numbers; mark uncertain text. Do not summarize or infer missing content.'}],{signal:ctx.signal});
+      if(ctx.signal.aborted)throw abortError();
+      page.value+=(page.value.trim()?'\n\n':'')+'--- [OCR: '+x.name+' · '+x.id+'] ---\n'+result.text+'\n--- [End OCR] ---\n';
+      updateUI();saveNow();toast('OCR appended to raw notes');
+    }catch(e){$('aiStatus').textContent='OCR failed: '+safeError(e);toast(safeError(e))}
+    finally{endAI()}
+  }
+
+  /* Public media ingestion. Native captions first; generation is an explicit opt-in. */
+  function validatePublicMediaUrl(raw){
+    var u;try{u=new URL(raw.trim())}catch(e){throw Error('Enter a valid public HTTPS media URL.')}
+    if(u.protocol!=='https:'||u.username||u.password||(u.port&&u.port!=='443'))throw Error('Only public HTTPS links without credentials are supported.');
+    var host=u.hostname.toLowerCase();
+    if(/^(www\.|m\.)?(youtube\.com|youtu\.be)$/.test(host)){
+      var v=host.endsWith('youtu.be')?u.pathname.split('/')[1]:u.pathname==='/watch'?u.searchParams.get('v'):(/^\/(?:live|shorts|embed)\/([\w-]{11})\/?$/.exec(u.pathname)||[])[1];
+      if(!/^[\w-]{11}$/.test(v||''))throw Error('Use a public YouTube video link, not a channel or playlist.');
+      return 'https://www.youtube.com/watch?v='+v;
+    }
+    if(/^(www\.|m\.|vm\.|vt\.)?(tiktok\.com|instagram\.com|facebook\.com|fb\.watch|x\.com|twitter\.com)$/.test(host)){
+      if(u.pathname==='/')throw Error('Use a public media post, not a homepage.');
+      // Strip tracking queries; preserve Facebook watch video ID only.
+      var video=host.endsWith('facebook.com')&&u.pathname==='/watch/'?u.searchParams.get('v'):null;
+      u.search='';if(video)u.searchParams.set('v',video);u.hash='';return u.href;
+    }
+    if(!host.includes('.')||host.endsWith('.local')||host.endsWith('.internal')||host.endsWith('.sharepoint.com')||host==='sharepoint.com'||host.endsWith('.sharepoint-df.com')||host.endsWith('.microsoftonline.com')||/^[0-9.]+$/.test(host)||host.startsWith('[')||u.search)throw Error('Private, signed or local URLs are not supported. Use a public media file without query credentials.');
+    if(!/\.(mp3|mp4|m4a|wav|ogg|webm|flac|mpeg|mpga)$/i.test(u.pathname))throw Error('Use a supported public video post or a direct audio/video file.');
+    u.hash='';return u.href;
+  }
+  async function supadataFetch(path,params,key,signal){
+    var url=new URL('https://api.supadata.ai/v1/'+path);
+    Object.keys(params).forEach(function(k){url.searchParams.set(k,params[k])});
+    var res=await fetch(url.href,{method:'GET',headers:{'x-api-key':key},signal:signal});
+    var d;try{d=await res.json()}catch(e){throw Error('Supadata returned an unexpected response (HTTP '+res.status+').')}
+    if(res.status===206&&!d.content)return {unavailable:true};
+    if(!res.ok){
+      var code=String(d.error&&(d.error.code||d.error)||'');
+      if((res.status===404||res.status===206)&&/transcript.unavailable|transcript.+unavailable|no transcript|captions.+unavailable/i.test(code+' '+String(d.message||'')+' '+String(d.details||'')))return {unavailable:true};
+      throw Error('Supadata request failed (HTTP '+res.status+'): '+(typeof d.message==='string'?d.message:code||'Check API key, credits or supported URL.'));
+    }
+    return d;
+  }
+  function delay(ms,signal){return new Promise(function(resolve,reject){
+    if(signal.aborted){reject(abortError());return}
+    var t=setTimeout(function(){signal.removeEventListener('abort',stop);resolve()},ms);
+    function stop(){clearTimeout(t);reject(abortError())}signal.addEventListener('abort',stop,{once:true});
+  })}
+  async function publicTranscript(url,key,mode,signal){
+    var d=await supadataFetch('transcript',{url:url,mode:mode,text:'true',lang:'en'},key,signal);
+    if(d.unavailable)return null;
+    if(d.jobId){
+      var id=String(d.jobId);
+      if(!/^[\w-]{5,128}$/.test(id))throw Error('Invalid Supadata job ID.');
+      for(var i=0;i<160;i++){
+        $('mediaProgress').textContent='Waiting for Supadata '+mode+' transcript · '+(i+1)+'/160';
+        await delay(1500,signal);
+        d=await supadataFetch('transcript/'+encodeURIComponent(id),{},key,signal);
+        if(d.unavailable)return null;
+        if(d.status==='completed')break;
+        if(d.status==='failed'){if(/transcript.unavailable/i.test(JSON.stringify(d.error||'')))return null;throw Error('Supadata transcript job failed.')}
+      }
+      if(d.status!=='completed')throw Error('Transcript job is still pending; retry later. Avoid restarting paid generation repeatedly.');
+    }
+    var payload=d.result||d,c=payload.content;
+    var text=typeof c==='string'?c.trim():Array.isArray(c)?c.map(function(x){return typeof x?.text==='string'?x.text.trim():''}).filter(Boolean).join('\n'):'';
+    return text?{text:text,lang:payload.lang||'unknown'}:null;
+  }
+  $('attachMediaBtn').onclick=function(){
+    $('mediaKey').value=load('ms_supadata_key')||'';
+    $('mediaRemember').checked=load('ms_supadata_remember')!=='0';$('mediaGenerate').checked=false;
+    $('mediaProgress').textContent='';$('mediaDlg').showModal();
+  };
+  function cancelMedia(){if(mediaAbort)mediaAbort.abort();if($('mediaDlg').open)$('mediaDlg').close()}
+  $('mediaClose').onclick=cancelMedia;$('mediaCancel').onclick=cancelMedia;
+  $('mediaDlg').addEventListener('cancel',function(e){e.preventDefault();cancelMedia()});
+  $('mediaRemember').onchange=function(){store('ms_supadata_remember',this.checked?'1':'0');if(!this.checked)store('ms_supadata_key',null)};
+  $('mediaKey').oninput=function(){if($('mediaRemember').checked)store('ms_supadata_key',this.value.trim())};
+  $('mediaImport').onclick=async function(){
+    if(mediaBusy||audioBusy||aiOperation||snipBusy)return;
+    var url,key=$('mediaKey').value.trim();
+    try{url=validatePublicMediaUrl($('mediaUrl').value);if(!key)throw Error('Enter your Supadata API key.')}
+    catch(e){$('mediaProgress').textContent=safeError(e);return}
+    var allow=$('mediaGenerate').checked;mediaBusy=true;mediaAbort=new AbortController();var signal=mediaAbort.signal;
+    $('mediaImport').disabled=true;$('mediaUrl').disabled=true;$('mediaKey').disabled=true;$('mediaGenerate').disabled=true;updateUI();
+    try{
+      store('ms_supadata_remember',$('mediaRemember').checked?'1':'0');store('ms_supadata_key',$('mediaRemember').checked?key:null);
+      var isFile=/\.(mp3|mp4|m4a|wav|ogg|webm|flac|mpeg|mpga)$/i.test(new URL(url).pathname);
+      // Supadata treats direct files as generation even if mode=native. Require consent before the first request.
+      var result=null,mode='native';
+      if(isFile){
+        if(!allow||!confirm('Direct public media files require Supadata AI transcription and may use credits. Continue?'))throw Error('Direct file transcription not authorized.');
+        mode='generate';$('mediaProgress').textContent='Requesting direct public file transcription…';result=await publicTranscript(url,key,mode,signal);
+      }else{
+        $('mediaProgress').textContent='Checking for existing public captions…';result=await publicTranscript(url,key,'native',signal);
+      }
+      if(!result&&allow&&!isFile){
+        if(!confirm('No existing captions found. Request Supadata AI transcription? This may use additional credits.'))throw Error('AI transcription not requested.');
+        mode='generate';$('mediaProgress').textContent='Requesting Supadata AI transcription…';result=await publicTranscript(url,key,mode,signal);
+      }
+      if(!result)throw Error('No transcript available. Enable AI generation if you wish to use Supadata credits, or import an audio file.');
+      if(signal.aborted)throw abortError();
+      page.value+=(page.value.trim()?'\n\n':'')+'--- [Public media transcript · '+mode+' · '+result.lang+'] ---\nSource: '+url+'\n'+result.text+'\n--- [End public media transcript] ---\n';
+      updateUI();saveNow();logActivity('✓ Imported public media transcript ('+mode+').');$('mediaProgress').textContent='Transcript imported. Review notes and summarize using your selected Gemini profile.';
+      toast('Public media transcript imported');
+    }catch(e){$('mediaProgress').textContent=safeError(e)}
+    finally{mediaBusy=false;mediaAbort=null;['mediaImport','mediaUrl','mediaKey','mediaGenerate'].forEach(function(id){$(id).disabled=false});updateUI()}
+  };
+
+  /* Restore working retry/discard controls for retained audio slices. */
+  $('retryFailedBtn').onclick=async function(){
+    if(audioBusy||aiOperation||mediaBusy||snipBusy)return;
+    var route;try{route=createAIRoute('Retry audio transcription')}catch(e){toast(safeError(e));return}
+    var all=await faAll();if(!all.length){await renderFailedBar();return}
+    audioBusy=true;audioQueueBar.style.display='flex';updateUI();
+    var successes=0;
+    try{
+      for(var rec of all.sort(function(a,b){return a.savedAt-b.savedAt})){
+        audioQueueText.textContent='Retrying '+rec.fileName+' · '+rec.label;
+        try{
+          var chunk={mimeType:rec.mimeType,base64:await fileToBase64(rec.blob),label:rec.label};
+          var answer=await transcribeChunkWithActiveProvider(chunk,route);
+          insertTranscript(rec.fileName,chunk,answer,failMarker(rec));saveNow();await faDel(rec.id);successes++;
+        }catch(e){rec.error=safeError(e);await faPut(rec);if(route.stopped)break}
+      }
+      if(!(await faAll()).length){for(var m of await rcMetaAll()){if(m.status==='retry-needed'){m.status='done';await rcMetaPut(m)}}}
+      toast(successes+' of '+all.length+' failed slices recovered.');
+    }catch(e){toast(safeError(e))}
+    finally{audioBusy=false;audioQueueBar.style.display='none';await renderFailedBar();await renderRecBar();updateUI()}
+  };
+  $('discardFailedBtn').onclick=async function(){
+    if(audioBusy||aiOperation)return;
+    if(!confirm('Discard all locally saved failed audio slices? This cannot be undone.'))return;
+    try{await faClear();await renderFailedBar();toast('Failed slices deleted. Transcript markers remain for source coverage.')}catch(e){toast(safeError(e))}
+  };
+
 
   /* Copy Actions */
   $('copyBtn').addEventListener('click',function(){copy(page.value).then(function(){toast('Transcript copied')})});
@@ -1247,6 +1518,7 @@ var BAKED_CUSTOM_PRESETS = {};
     var title=($('title').value||'').trim();
     var proj=($('projectInput').value||'').trim();
     var text=getInstr()+'\n\n';
+    if($('meetingFocus').value.trim())text+='Additional meeting focus: '+$('meetingFocus').value.trim()+'\n\n';
     if(proj) text+='Topic: '+proj+'\n';
     if(title) text+='Meeting Title: '+title+'\n';
     text+='Meeting Date: '+new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'})+'\n';
@@ -1262,94 +1534,234 @@ var BAKED_CUSTOM_PRESETS = {};
   });
 
   $('clearBtn').addEventListener('click',function(){
-    if(!confirm('Clear meeting transcript and notes?'))return;
+    if(aiOperation||audioBusy||mediaBusy||snipBusy||wantListening)return;
+    if(!confirm('Clear meeting transcript, notes and attached snips? Saved audio remains available until separately discarded.'))return;
+    clearSnips(); $('meetingFocus').value='';
     page.value='';interim='';seconds=0;lastResultAt=0;$('timer').textContent='0:00';
     out.innerHTML='';
     hideRestore();
     checkNotesState();
     $('syncPanel').style.display='none';$('syncStatus').textContent='';
-    updateUI();
+    updateUI();saveNow();
   });
 
-  /* Multi-Provider Configuration Persistence */
-  var provSelect = $('prov');
-  function updateProviderView(){
-    var p = provSelect.value;
-    $('geminiCfg').style.display = 'block';
-    $('groqCfg').style.display = (p === 'groq' ? 'block' : 'none');
-  }
-  provSelect.addEventListener('change', function(){
-    store('ms_provider', this.value);
-    updateProviderView();
-  });
-
-  var defaultGemini=['gemini-3.8-flash'];
-  function savedGeminiList(){try{var l=JSON.parse(load('ms_gemini_models')||'null');return Array.isArray(l)&&l.length?l:null}catch(e){return null}}
-  function fillGeminiModels(list,pick){
-    var gSel=$('geminiModel');gSel.innerHTML='';
-    list.forEach(function(m){var o=document.createElement('option');o.value=m;o.textContent=m;gSel.appendChild(o)});
-    if(pick&&list.indexOf(pick)>-1)gSel.value=pick;
+  /* Dual-tier Gemini configuration and a single, bounded, operation-scoped dispatcher. */
+  var aiOperation=null, activeAbort=null, verifyingProfile=false;
+  var defaultGemini=['gemini-3.8-flash','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-2.5-flash','gemini-2.5-flash-lite'];
+  function savedModelList(key){try{var a=JSON.parse(load(key)||'null');return Array.isArray(a)&&a.length?a:null}catch(e){return null}}
+  function fillGeminiModels(id,list,pick,fallback){
+    var el=$(id);el.replaceChildren();
+    var names=Array.from(new Set(list.filter(function(m){return typeof m==='string'&&/^[\w.-]+$/.test(m)})));
+    if(pick&&names.indexOf(pick)<0&&/^[\w.-]+$/.test(pick))names.unshift(pick);
+    names.forEach(function(m){var o=document.createElement('option');o.value=m;o.textContent=m;el.append(o)});
+    el.value=names.indexOf(pick)>-1?pick:(fallback&&names.find(function(n){return /lite/i.test(n)}))||names[0]||'';
   }
   function initAIConfigs(){
-    var savedProv = load('ms_provider') || 'gemini';
-    provSelect.value = savedProv === 'groq' ? 'groq' : 'gemini';
-    updateProviderView();
-
-    try { Object.keys(localStorage).filter(function(k){return k.indexOf('ms_az_')===0}).forEach(function(k){store(k,null)}); } catch(e) {}
-
-    fillGeminiModels(savedGeminiList()||defaultGemini, load('ms_gemini_model'));
-    $('geminiKey').value = load('ms_gemini_key') || '';
-    $('groqKey').value = load('ms_groq_key') || '';
+    $('remember').checked=load('ms_ai_remember')!=='0';
+    $('freeKey').value=$('remember').checked?(load('ms_free_key')??load('ms_gemini_key')??''):'';
+    $('paidKey').value=$('remember').checked?(load('ms_paid_key')||''):'';
+    var free=savedModelList('ms_free_models')||savedModelList('ms_gemini_models')||defaultGemini;
+    var paid=savedModelList('ms_paid_models')||defaultGemini;
+    fillGeminiModels('freePrimary',free,load('ms_free_primary')||load('ms_gemini_model'));
+    fillGeminiModels('freeFallback',free,load('ms_free_fallback'),true);
+    fillGeminiModels('paidModel',paid,load('ms_paid_model'));
+    $('tier').value=load('ms_ai_tier')==='paid'?'paid':'free';
+    $('busyPolicy').value=load('ms_busy_policy')==='ask'?'ask':'auto_free';
+    // Migrate the legacy Gemini setting, not any unrelated or former provider secrets.
+    saveProviderInputs();
+    if(load('ms_provider')&&load('ms_provider')!=='gemini')logActivity('Former text provider retired; configure the Gemini free and/or paid profile.');
+    $('aiStatus').textContent='Ready · '+($('tier').value==='paid'?'Paid only':'Free Gemini');
+  }
+  function saveProviderInputs(){
+    store('ms_ai_remember',$('remember').checked?'1':'0');
+    store('ms_free_primary',$('freePrimary').value);store('ms_free_fallback',$('freeFallback').value);
+    store('ms_paid_model',$('paidModel').value);store('ms_ai_tier',$('tier').value);store('ms_busy_policy',$('busyPolicy').value);
+    if($('remember').checked){
+      store('ms_free_key',$('freeKey').value.trim());store('ms_paid_key',$('paidKey').value.trim());
+    }else{
+      ['ms_free_key','ms_paid_key','ms_gemini_key'].forEach(function(k){store(k,null)});
+    }
+  }
+  function safeError(e){
+    var msg=String(e&&e.message||e||'Unknown error');
+    ['freeKey','paidKey','mediaKey'].forEach(function(id){
+      var el=$(id),key=el&&el.value.trim();
+      if(key)msg=msg.split(key).join('[redacted]');
+    });
+    return msg.slice(0,700);
   }
   initAIConfigs();
-
-  function saveProviderInputs(){
-    if (!$('remember').checked) return;
-    store('ms_gemini_key', $('geminiKey').value.trim());
-    store('ms_gemini_model', $('geminiModel').value);
-    store('ms_groq_key', $('groqKey').value.trim());
-  }
-
-  ['geminiKey','groqKey'].forEach(function(id){
-    $(id).addEventListener('input', saveProviderInputs);
+  ['freeKey','paidKey'].forEach(function(id){$(id).addEventListener('input',saveProviderInputs)});
+  ['freePrimary','freeFallback','paidModel','busyPolicy','remember','tier'].forEach(function(id){
+    $(id).addEventListener('change',function(){
+      saveProviderInputs();
+      if(id==='tier'){$('aiStatus').textContent='Ready · '+(this.value==='paid'?'Paid only — never free':'Free Gemini');scheduleSave()}
+    });
   });
-  $('geminiModel').addEventListener('change', saveProviderInputs);
-  $('groqModel').addEventListener('change', saveProviderInputs);
-
-  $('checkKey').addEventListener('click', async function(){
-    var p = provSelect.value;
-    logActivity('Testing connection for ' + p.toUpperCase() + '...');
-
-    try {
-      if (p === 'gemini') {
-        var k = $('geminiKey').value.trim();
-        if(!k) throw new Error('Paste Gemini key first');
-        var r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: {'x-goog-api-key': k} });
-        var d = await r.json();
-        if (!r.ok) throw new Error(d.error && d.error.message || 'Key failed');
-        var names=(d.models||[]).filter(function(m){return /gemini/i.test(m.name)&&(m.supportedGenerationMethods||[]).indexOf('generateContent')>-1&&!/embedding|image|tts|live|robotics|computer-use/i.test(m.name)})
-          .map(function(m){return m.name.replace(/^models\//,'')}).sort().reverse();
-        if(names.length){
-          var keep=$('geminiModel').value;
-          fillGeminiModels(names, names.indexOf(keep)>-1?keep:(names.filter(function(n){return /flash/.test(n)})[0]||names[0]));
-          store('ms_gemini_models',JSON.stringify(names));saveProviderInputs();
-        }
-        logActivity('✓ Google Gemini verified! ' + names.length + ' models loaded.');
-        alert('Google Gemini verified successfully!');
-      } else if (p === 'groq') {
-        var gk = $('groqKey').value.trim();
-        if(!gk) throw new Error('Paste Groq key first');
-        var r = await fetch('https://api.groq.com/openai/v1/models', { headers: {'Authorization': 'Bearer ' + gk} });
-        var d = await r.json();
-        if (!r.ok) throw new Error(d.error && d.error.message || 'Groq key failed');
-        logActivity('✓ Groq verified successfully!');
-        alert('Groq verified successfully!');
+  async function verifyModelProfile(tier){
+    if(verifyingProfile||aiOperation||audioBusy)return;
+    var key=$(tier==='free'?'freeKey':'paidKey').value.trim();
+    if(!key){toast('Enter the '+tier+' Gemini key');return}
+    verifyingProfile=true;updateUI();
+    $('aiStatus').textContent='Verifying '+tier+' Gemini key…';
+    try{
+      var names=[],next='';
+      for(var i=0;i<10;i++){
+        var url=new URL('https://generativelanguage.googleapis.com/v1beta/models');
+        url.searchParams.set('pageSize','100');if(next)url.searchParams.set('pageToken',next);
+        var r=await fetch(url.href,{headers:{'x-goog-api-key':key}});
+        var d=await r.json();
+        if(!r.ok)throw new Error('Model verification failed (HTTP '+r.status+') '+(d.error&&d.error.message||''));
+        (d.models||[]).forEach(function(m){
+          if(/gemini/i.test(m.name)&&(m.supportedGenerationMethods||[]).includes('generateContent')&&!/embedding|image|tts|live|robotics|computer-use/i.test(m.name))names.push(m.name.replace(/^models\//,''));
+        });
+        next=d.nextPageToken||'';if(!next)break;
       }
-    } catch(e) {
-      logActivity('❌ Connection test error: ' + (e&&e.message||String(e)));
-      alert('Connection Test Failed: ' + (e&&e.message||String(e)));
+      names=Array.from(new Set(names)).sort().reverse();
+      if(!names.length)throw new Error('No supported Gemini generation models returned.');
+      // Verification replaces stale selections with actual listed models.
+      function keep(id){return names.includes($(id).value)?$(id).value:''}
+      if(tier==='free'){
+        fillGeminiModels('freePrimary',names,keep('freePrimary'));
+        fillGeminiModels('freeFallback',names,keep('freeFallback'),true);
+        if($('freePrimary').value===$('freeFallback').value&&names.length>1)$('freeFallback').value=names.find(function(x){return x!==$('freePrimary').value});
+      }else fillGeminiModels('paidModel',names,keep('paidModel'));
+      store('ms_'+tier+'_models',JSON.stringify(names));saveProviderInputs();
+      $('aiStatus').textContent=tier+' key verified · '+names.length+' models listed';
+      logActivity('✓ '+tier+' Gemini key verified; '+names.length+' models listed. Listing does not guarantee quota or multimodal support.');
+      toast('Gemini models refreshed');
+    }catch(e){$('aiStatus').textContent='Verification failed: '+safeError(e);toast(safeError(e))}
+    finally{verifyingProfile=false;updateUI()}
+  }
+  $('checkFree').onclick=function(){verifyModelProfile('free')};
+  $('checkPaid').onclick=function(){verifyModelProfile('paid')};
+
+  function createAIRoute(label){
+    if(verifyingProfile)throw Error('Wait for model verification to finish.');
+    var tier=$('tier').value,freeKey=$('freeKey').value.trim(),paidKey=$('paidKey').value.trim();
+    var primary=$('freePrimary').value,fallback=$('freeFallback').value,paid=$('paidModel').value;
+    if(tier==='paid'&&(!paidKey||!paid)){ $('cfg').open=true;throw Error('Configure a paid Gemini key and model. Paid-only mode never sends to free.') }
+    if(tier==='free'&&(!freeKey||!primary)){ $('cfg').open=true;throw Error('Configure a free Gemini key and primary model under AI settings.') }
+    return {label:label,initialTier:tier,tier:tier,freeKey:freeKey,paidKey:paidKey,primary:primary,fallback:fallback,paid:paid,model:tier==='paid'?paid:primary,policy:$('busyPolicy').value,stopped:false};
+  }
+  function capacityError(code,msg){
+    var e=new Error(msg||'Gemini request failed (HTTP '+code+')');
+    e.capacity=Number(code)===429||Number(code)===503;
+    return e;
+  }
+  function checkCandidate(data){
+    if(data.error)throw capacityError(data.error.code,data.error.message);
+    var c=(data.candidates||[])[0];
+    if(data.promptFeedback&&data.promptFeedback.blockReason)throw Error('Gemini blocked the request: '+data.promptFeedback.blockReason);
+    if(c&&c.finishReason&&c.finishReason!=='STOP'&&c.finishReason!=='FINISH_REASON_UNSPECIFIED')throw Error('Gemini did not complete the response ('+c.finishReason+'). Previous output was preserved; try a smaller request.');
+    return {text:((c&&c.content&&c.content.parts)||[]).filter(function(p){return !p.thought}).map(function(p){return p.text||''}).join(''),finish:c&&c.finishReason||''};
+  }
+  function abortError(){return new DOMException('Request cancelled','AbortError')}
+  async function executeGemini(route,parts,opt){
+    var key=route.tier==='paid'?route.paidKey:route.freeKey;
+    var stream=typeof opt.onChunk==='function'&&typeof TextDecoder!=='undefined';
+    var url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(route.model)+(stream?':streamGenerateContent?alt=sse':':generateContent');
+    var payload={contents:[{role:'user',parts:parts}],generationConfig:{temperature:opt.temperature??0.2,maxOutputTokens:opt.maxOutputTokens||8192}};
+    var r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(payload),signal:opt.signal});
+    if(!r.ok){
+      var msg='Gemini request failed (HTTP '+r.status+')';
+      try{var err=await r.json();if(err.error&&err.error.message)msg=err.error.message}catch(ignored){}
+      throw capacityError(r.status,msg);
     }
-  });
+    if(!stream){var item=checkCandidate(await r.json());if(!item.text.trim())throw Error('Gemini returned no text.');return item.text}
+    var buffer='',answer='',finish='',decoder=new TextDecoder();
+    function consume(frame){
+      var d=frame.split(/\r?\n/).filter(function(l){return /^data:/.test(l)}).map(function(l){return l.slice(5).trimStart()}).join('\n').trim();
+      if(!d||d==='[DONE]')return;
+      var packet;try{packet=JSON.parse(d)}catch(e){throw Error('Malformed Gemini streaming response.')}
+      var result=checkCandidate(packet);
+      if(result.finish)finish=result.finish;
+      if(result.text){answer+=result.text;opt.onChunk(answer)}
+    }
+    function drain(final){
+      var boundary;while((boundary=/\r?\n\r?\n/.exec(buffer))!==null){
+        var frame=buffer.slice(0,boundary.index);buffer=buffer.slice(boundary.index+boundary[0].length);consume(frame);
+      }
+      if(final&&buffer.trim()){consume(buffer);buffer=''}
+    }
+    if(r.body&&r.body.getReader){
+      var reader=r.body.getReader();
+      try{
+        while(true){var item=await reader.read();if(item.done)break;buffer+=decoder.decode(item.value,{stream:true});drain(false)}
+        buffer+=decoder.decode();drain(true);
+      }catch(e){try{await reader.cancel()}catch(ignored){}throw e}
+      finally{reader.releaseLock()}
+    }else{buffer=await r.text();drain(true)}
+    if(!answer.trim())throw Error('Gemini returned no answer text.');
+    if(finish!=='STOP')throw Error('The stream ended without a complete response. Previous output was preserved.');
+    return answer;
+  }
+  function promptCapacity(route,canFree,canRetry,signal){
+    return new Promise(function(resolve){
+      var dlg=$('capacityDlg'),done=false;
+      $('capacityText').textContent=route.model+' is rate-limited or unavailable. Choose how to continue '+route.label+'.';
+      $('capacityFree').hidden=!canFree;
+      $('capacityPaid').hidden=route.initialTier==='paid'||!route.paidKey||!route.paid;
+      $('capacityRetry').hidden=!canRetry;
+      function close(action){
+        if(done)return;done=true;dlg.oncancel=null;['capacityFree','capacityPaid','capacityRetry','capacityStop'].forEach(function(id){$(id).onclick=null});
+        if(signal)signal.removeEventListener('abort',onAbort);
+        if(dlg.open)dlg.close();resolve(action);
+      }
+      function onAbort(){close('stop')}
+      if(signal&&signal.aborted){close('stop');return}
+      if(signal)signal.addEventListener('abort',onAbort,{once:true});
+      $('capacityFree').onclick=function(){close('free')};
+      $('capacityPaid').onclick=function(){close('paid')};
+      $('capacityRetry').onclick=function(){close('retry')};
+      $('capacityStop').onclick=function(){close('stop')};
+      dlg.oncancel=function(e){e.preventDefault();close('stop')};
+      dlg.showModal();
+    });
+  }
+  async function runGemini(route,parts,opt){
+    opt=opt||{};
+    if(route.stopped)throw Error('Operation stopped; no further AI requests were sent.');
+    var retried=false;
+    for(var attempt=0;attempt<4;attempt++){
+      if(opt.signal&&opt.signal.aborted)throw abortError();
+      var label=route.tier==='paid'?'Paid':route.model===route.fallback&&route.fallback!==route.primary?'Free fallback':'Free primary';
+      $('aiStatus').textContent=route.label+' · '+label+' · '+route.model;
+      if(opt.onChunk)opt.onChunk('');
+      try{
+        var answer=await executeGemini(route,parts,opt);
+        $('aiStatus').textContent='Completed · '+label+' · '+route.model;
+        logActivity('✓ '+route.label+' · '+label+' · '+route.model);
+        return {text:answer,tier:route.tier,model:route.model};
+      }catch(e){
+        if(opt.signal&&opt.signal.aborted)throw abortError();
+        if(!e.capacity||route.tier==='paid'){if(e.capacity)route.stopped=true;throw e}
+        var canFree=!!route.fallback&&route.fallback!==route.model&&route.model===route.primary;
+        var choice=route.policy==='auto_free'?(canFree?'free':'stop'):await promptCapacity(route,canFree,!retried,opt.signal);
+        if(choice==='free'&&canFree){route.model=route.fallback;logActivity('Free primary busy; switched to free fallback.');continue}
+        if(choice==='paid'&&route.paidKey&&route.paid&&route.initialTier!=='paid'){
+          route.tier='paid';route.model=route.paid;
+          logActivity('Paid fallback explicitly selected for this operation.');continue;
+        }
+        if(choice==='retry'&&!retried){retried=true;continue}
+        route.stopped=true;
+        throw Error('Gemini free capacity unavailable; operation stopped. No automatic paid request was sent.');
+      }
+    }
+    route.stopped=true;throw Error('Gemini retry limit reached.');
+  }
+  function beginAI(label){
+    if(aiOperation||audioBusy||mediaBusy||snipBusy)throw Error('Finish the current operation first.');
+    var route=createAIRoute(label);
+    aiOperation=label;if(label==='Meeting summary')out.contentEditable='false';activeAbort=new AbortController();$('cancelAIWrap').hidden=false;updateUI();
+    return {route:route,signal:activeAbort.signal};
+  }
+  function endAI(){
+    aiOperation=null;out.contentEditable='true';activeAbort=null;$('cancelAIWrap').hidden=true;$('streamPreview').hidden=true;$('streamPreview').textContent='';updateUI();
+    renderRecBar();
+  }
+  $('cancelAI').onclick=function(){if(activeAbort)activeAbort.abort()};
+
 
   /* Markdown Parser */
   function mdToHtml(md){
@@ -1387,70 +1799,28 @@ var BAKED_CUSTOM_PRESETS = {};
     }
   });
 
-  /* Call AI with Selected Provider */
-  async function generateSummaryWithActiveProvider(prompt){
-    var p = provSelect.value;
-    var sys = getInstr();
-
-
-    if (p === 'groq') {
-      var gk = $('groqKey').value.trim();
-      var gm = $('groqModel').value;
-      if (!gk) throw new Error('Enter your Groq API key.');
-      var gRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + gk },
-        body: JSON.stringify({
-          model: gm,
-          messages: [
-            { role: 'system', content: sys },
-            { role: 'user', content: prompt }
-          ],
-          temperature: 0.2
-        })
-      });
-      var gd = await gRes.json();
-      if (!gRes.ok) throw new Error(gd.error && gd.error.message || 'Groq error');
-      return gd.choices[0].message.content;
-    }
-
-    var k = $('geminiKey').value.trim();
-    var m = $('geminiModel').value || defaultGemini[0];
-    if (!k) throw new Error('Enter your Gemini API key.');
-
-    var r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: sys }] },
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 8192 }
-      })
-    });
-    var d = await r.json();
-    if (!r.ok) throw new Error(d.error && d.error.message || ('Gemini error: ' + r.status));
-    return d.candidates[0].content.parts.map(function(x){ return x.text || ''; }).join('');
-  }
-
-  $('sumBtn').addEventListener('click', async function(){
-    if (audioBusy) { toast('Audio is still being transcribed. Summarize once it finishes.'); return; }
-    var prompt = getFullPromptText();
-    this.disabled = true; $('copyNotes').disabled = true;
-    out.innerHTML = '<div class="loading"><span class="spin"></span>Generating meeting minutes with ' + provSelect.value.toUpperCase() + '...</div>';
-
-    try {
-      var notesText = await generateSummaryWithActiveProvider(prompt);
-      out.innerHTML = mdToHtml(notesText);
-      checkNotesState();
-      logActivity('✓ Minutes generated successfully with ' + provSelect.value.toUpperCase());
-      toast('Minutes generated successfully!');
-    } catch(e) {
-      out.innerHTML = '<div class="err">' + esc(e.message) + '</div>';
-      logActivity('❌ AI generation error: ' + e.message);
-    } finally {
-      $('sumBtn').disabled = false;
-    }
+  /* Stream into a separate draft area: preserve existing editable notes on error/cancel. */
+  $('sumBtn').addEventListener('click',async function(){
+    var context;
+    try{context=beginAI('Meeting summary')}catch(e){toast(safeError(e));return}
+    var source=getFullPromptText();
+    var selected=snips.filter(function(x){return x.include!==false});
+    try{
+      var parts=await Promise.all(selected.map(async function(x){
+        return {inlineData:{mimeType:x.blob.type||'image/jpeg',data:await fileToBase64(x.blob)}};
+      }));
+      parts.push({text:source+(selected.length?'\n\nReview the attached image snips as additional source material. Distinguish observations from confirmed decisions.':'')});
+      var preview=$('streamPreview');preview.hidden=false;
+      var result=await runGemini(context.route,parts,{signal:context.signal,onChunk:function(acc){preview.textContent=acc||'Waiting for Gemini…';preview.scrollTop=preview.scrollHeight}});
+      if(context.signal.aborted)throw abortError();
+      out.innerHTML=mdToHtml(result.text);checkNotesState();saveNow();
+      toast('Minutes generated · '+result.model);
+    }catch(e){
+      $('aiStatus').textContent='Summary not replaced: '+safeError(e);
+      logActivity('Summary not replaced: '+safeError(e));toast(safeError(e));
+    }finally{endAI()}
   });
+
 
   /* FIXED: Copies Rich HTML and Plain Text */
   $('copyNotes').addEventListener('click', function(){
@@ -1497,10 +1867,11 @@ var BAKED_CUSTOM_PRESETS = {};
       text:page.value, notes:notesHtml,
       title:$('title').value, project:$('projectInput').value,
       attendees:$('attendeesInput').value,
-      seconds:seconds, savedAt:Date.now()
+      seconds:seconds, savedAt:Date.now(), snipIds:snips.map(function(x){return x.id}), snipExcluded:snips.filter(function(x){return x.include===false}).map(function(x){return x.id}),
+      presetId:presetId, focus:$('meetingFocus').value, tier:$('tier').value
     };
   }
-  function isEmpty(s){return !s||(!(s.text||'').trim()&&!(s.notes||'').trim())}
+  function isEmpty(s){return !s||(!(s.text||'').trim()&&!(s.notes||'').trim()&&!(s.snipIds||[]).length)}
   function timeStr(ms){return new Date(ms).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
   function setSaveState(msg,bad){var el=$('saveState');el.textContent=msg;el.className=bad?'bad':''}
 
@@ -1521,13 +1892,18 @@ var BAKED_CUSTOM_PRESETS = {};
     clearTimeout(saveT);saveT=setTimeout(saveNow,1000);
   }
 
-  ['title','projectInput','attendeesInput'].forEach(function(id){
+  ['title','projectInput','attendeesInput','meetingFocus'].forEach(function(id){
     $(id).addEventListener('input',scheduleSave);
   });
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')saveNow()});
   window.addEventListener('pagehide',saveNow);
 
-  function applySession(s){
+  async function applySession(s){
+    await restoreSnips(s.snipIds||[]);
+    if(Array.isArray(s.snipExcluded)){snips.forEach(function(x){x.include=!s.snipExcluded.includes(x.id)});renderSnips()}
+    if(s.presetId&&getAllPresets()[s.presetId]){presetId=s.presetId;fillPresets()}
+    $('meetingFocus').value=s.focus||'';
+    if(s.tier==='paid'){ $('tier').value='paid';saveProviderInputs(); }
     page.value=s.text||'';
     out.innerHTML=s.notes||'';
     if(s.title)$('title').value=s.title;
@@ -1540,10 +1916,10 @@ var BAKED_CUSTOM_PRESETS = {};
   }
   function hideRestore(){$('restoreBar').classList.remove('show');pendingPrev=null;try{localStorage.removeItem(AS_PREV)}catch(e){}}
 
-  $('restoreBtn').addEventListener('click',function(){
+  $('restoreBtn').addEventListener('click',async function(){
     if(!pendingPrev){hideRestore();return}
-    if(page.value.trim()&&!confirm('Replace current screen with saved session?'))return;
-    var s=pendingPrev;hideRestore();applySession(s);toast('Session restored');
+    if((page.value.trim()||snips.length||out.innerText.trim())&&!confirm('Replace current screen with saved session?'))return;
+    var s=pendingPrev;snipBusy=true;updateUI();try{await applySession(s);hideRestore();toast('Session restored')}catch(e){toast('Restore failed: '+safeError(e))}finally{snipBusy=false;updateUI()}
   });
   $('discardBtn').addEventListener('click',function(){
     if(!confirm('Discard saved session?'))return;
