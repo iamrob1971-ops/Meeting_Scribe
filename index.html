@@ -260,6 +260,10 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
       <div class="business-body">
         <div class="biz-row"><a href="https://rmr1971.sharepoint.com/sites/Personal_Business/" target="_blank" rel="noopener noreferrer">Personal_Business</a><span class="spacer"></span><button class="btn sm" id="spAuth">Sign in with Microsoft</button><button class="btn sm" id="spRefresh">Refresh</button></div>
         <div id="spAccount" class="mini-status"></div>
+        <details id="spDiagnostics" class="mini-status" hidden><summary id="spDiagSummary">SharePoint connection check</summary>
+          <pre id="spDiagOutput" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:white;border:1px solid var(--line);padding:8px;border-radius:6px;font:inherit"></pre>
+          <button class="btn sm" id="spDiagCopy">Copy connection check</button>
+        </details>
         <div class="biz-row">
           <label class="biz-grow">Theme <select id="spTheme"><option value="">Select business theme…</option></select></label>
           <button class="btn sm" id="spNewTheme">+ Theme</button>
@@ -2210,6 +2214,15 @@ var BAKED_CUSTOM_PRESETS = {};
     chats:'a8b6a201-6ef5-4748-a624-e6bc20dff7d1',instructions:'f694f395-67a5-45b2-a5c1-32e4d8c0d655',
     files:'bb43d4ad-67c0-490b-a613-a5020dd807b7'
   });
+  var BUSINESS_NAMES=Object.freeze({themes:'Business_Themes',topics:'Business_Topics',chats:'Business_Chats',instructions:'Business_Instructions',files:'Business_Files'});
+  var BUSINESS_REQUIRED=Object.freeze({
+    themes:['Title','ThemeId','ThemeDescription','OwnerId','ThemeStatus','IsDeleted','SortOrder'],
+    topics:['Title','TopicId','ThemeId','ThemeName','OwnerId','EntryType','EntryDate','Status','Confidentiality','OrganizerEmail','Attendees','Organization','Project','Tags','SourceNotes_HTML','LiveTranscript','RefinedTranscript','Summary_HTML','AINotes_HTML','AI_Chat_Answer','ActionItems_JSON','Decisions_JSON','LinksJSON','FilesJSON','MeetingState_JSON','SourceLegacyKey','IsDeleted'],
+    chats:['Title','ThreadId','OwnerId','ChatType','Mode','TargetList','TargetRowId','TargetTopicId','ThemeId','Thread_JSON','QAIndex_JSON','Pinned','IsDeleted','MessageCount','LastMessageAt','ChatUpdatedAt'],
+    instructions:['Title','Instruction_Title','AIInstructions','App_Theme','Slot_Default','IsActive','OwnerId'],
+    files:['TopicId','ThemeId','AssetId','AssetType','Confidentiality']
+  });
+  var spResolvedLists=null,spApprovedMap='',spDiagText='';
   var GRAPH='https://graph.microsoft.com/v1.0',BUSINESS_SCOPES=['User.Read','Sites.ReadWrite.All'];
   var spLoadEpoch=0, spDrive=null;
   function businessStatus(msg){$('spState').textContent=msg}
@@ -2260,7 +2273,8 @@ var BAKED_CUSTOM_PRESETS = {};
   function itemTag(item){return String(item.eTag||item['@odata.etag']||'')}
   function isDeleted(f){return f.IsDeleted===true||String(f.IsDeleted).toLowerCase()==='true'||String(f.IsDeleted)==='1'}
   function odata(s){return String(s).replace(/'/g,"''")}
-  function graphPath(list){if(!spSiteId||!BUSINESS_LISTS[list])throw Error('Business site is not connected.');return '/sites/'+encodeURIComponent(spSiteId)+'/lists/'+BUSINESS_LISTS[list]}
+  function businessSitePath(){if(!spSiteId)throw Error('Business site is not resolved.');return '/sites/'+encodeURIComponent(spSiteId).replace(/%2C/gi,',')}
+  function graphPath(list){if(!spResolvedLists||!spResolvedLists[list])throw Error('Business list identities have not been verified. Reconnect first.');return businessSitePath()+'/lists/'+encodeURIComponent(spResolvedLists[list])}
   function itemPath(list,id){if(!/^\d+$/.test(String(id)))throw Error('Invalid SharePoint item ID.');return graphPath(list)+'/items/'+id}
   function itemQuery(path,params){var u=new URL(GRAPH+path);Object.entries(params||{}).forEach(function(kv){u.searchParams.set(kv[0],kv[1])});return u.href}
   async function graphCall(token,path,opts){
@@ -2273,7 +2287,11 @@ var BAKED_CUSTOM_PRESETS = {};
     if(opts.binary){headers['Content-Type']=opts.binary.type||'application/octet-stream';init.body=opts.binary}
     var r=await fetch(u.href,init),d;
     try{var t=await r.text();d=t?JSON.parse(t):{}}catch(e){throw Error('Graph returned a non-JSON response (HTTP '+r.status+').')}
-    if(!r.ok){var e=Error(r.status===412?'SharePoint record changed on another device. Current draft retained. Pull the latest topic before replacing.':'Microsoft Graph '+r.status+': '+String(d.error&&d.error.message||'Request failed'));e.status=r.status;throw e}
+    if(!r.ok){
+      var context='',match=u.pathname.match(/\/lists\/([^/]+)/);
+      if(match){var id=decodeURIComponent(match[1]).toLowerCase(),key=Object.keys(BUSINESS_NAMES).find(function(k){return String(spResolvedLists?.[k]||BUSINESS_LISTS[k]).toLowerCase()===id});if(key)context=' ('+BUSINESS_NAMES[key]+')'}
+      var e=Error(r.status===412?'SharePoint record changed on another device. Current draft retained. Pull the latest topic before replacing.':'Microsoft Graph '+r.status+context+': '+String(d.error&&d.error.message||'Request failed'));e.status=r.status;throw e
+    }
     if(r.headers&&r.headers.get&&r.headers.get('ETag')&&!d.eTag)d.eTag=r.headers.get('ETag');
     return d;
   }
@@ -2281,7 +2299,7 @@ var BAKED_CUSTOM_PRESETS = {};
     var first=new URL(url),rows=[],next=url;
     for(var i=0;next&&i<100;i++){
       var u=new URL(next);
-      if(u.origin!==first.origin||u.pathname!==first.pathname)throw Error('Unexpected paging destination; request stopped.');
+      if(u.origin!==first.origin||decodeURIComponent(u.pathname)!==decodeURIComponent(first.pathname))throw Error('Unexpected paging destination; request stopped.');
       var d=await graphCall(token,next);rows.push.apply(rows,d.value||[]);next=d['@odata.nextLink']||'';
     }
     if(next)throw Error('Too many rows to retrieve safely in this view. Narrow the business theme.');
@@ -2292,6 +2310,70 @@ var BAKED_CUSTOM_PRESETS = {};
     var r=await graphCall(token,'/sites/rmr1971.sharepoint.com:/sites/Personal_Business?$select=id,webUrl');
     if(!r.id||String(r.webUrl||'').replace(/\/$/,'').toLowerCase()!==BUSINESS_SITE.toLowerCase())throw Error('Graph did not resolve the confirmed Personal_Business site. No writes allowed.');
     spSiteId=r.id;return spSiteId;
+  }
+  function reportBusinessCheck(lines,problem){
+    spDiagText=lines.join('\n');$('spDiagOutput').textContent=spDiagText;$('spDiagnostics').hidden=false;
+    $('spDiagSummary').textContent=problem?'SharePoint check · needs attention':'SharePoint check · verified';
+    $('spDiagnostics').open=!!problem;
+  }
+  function canonicalListId(id){return String(id||'').replace(/[{}]/g,'').toLowerCase()}
+  async function verifyBusinessLists(token){
+    spResolvedLists=null;spConnected=false;
+    var lines=['Resolved site: '+BUSINESS_SITE,'Site ID: '+spSiteId,''];
+    try{
+      var rows=await graphPages(token,itemQuery(businessSitePath()+'/lists',{'$select':'id,name,displayName,webUrl,list','$top':'200'}));
+      var verified={},changes=[],missing=[];
+      Object.keys(BUSINESS_NAMES).forEach(function(key){
+        var name=BUSINESS_NAMES[key],expected=canonicalListId(BUSINESS_LISTS[key]),matches=rows.filter(function(r){return [r.name,r.displayName].some(function(n){return String(n||'').toLowerCase()===name.toLowerCase()})});
+        if(matches.length!==1||!matches[0].id){missing.push(name+(matches.length>1?' (ambiguous exact name)':' (not visible)'));lines.push(name+': NOT VERIFIED; expected '+expected);return}
+        var item=matches[0],actual=canonicalListId(item.id);
+        if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(actual)){missing.push(name+' (invalid list ID)');return}
+        verified[key]=actual;
+        lines.push(name+': '+actual+(actual===expected?' · matches configured ID':' · DIFFERS from configured '+expected));
+        if(actual!==expected)changes.push({key:key,actual:actual,item:item});
+      });
+      if(missing.length){
+        lines.push('','Unable to verify: '+missing.join(', '),'Lists visible in the resolved site:');
+        rows.slice(0,100).forEach(function(r){lines.push(String(r.displayName||r.name||'(unnamed)')+' · '+String(r.id||''))});
+        throw Error('Some expected Business lists cannot be verified in Personal_Business. Open the connection check below; cloud writes are disabled.');
+      }
+      if(new Set(Object.values(verified)).size!==Object.keys(BUSINESS_NAMES).length)throw Error('Two business list names resolved to the same ID. Cloud writes are disabled.');
+      // An exact-name match is not enough to adopt a different GUID silently. Verify the columns,
+      // then request explicit confirmation of the changed identity in the verified site.
+      for(var change of changes){
+        var path=businessSitePath()+'/lists/'+encodeURIComponent(change.actual);
+        var columns=await graphPages(token,itemQuery(path+'/columns',{'$select':'name,displayName','$top':'200'}));
+        var names=new Set(columns.map(function(c){return c.name}));
+        var absent=BUSINESS_REQUIRED[change.key].filter(function(n){return !names.has(n)});
+        if(absent.length){lines.push(BUSINESS_NAMES[change.key]+': missing required internal columns '+absent.join(', '));throw Error('The different-ID list does not match the required schema. Cloud writes remain disabled.')}
+        if(change.key==='files'){
+          var drive=await graphCall(token,path+'/drive');if(!drive.id)throw Error('Business_Files was not verified as a document library.');
+        }else if(change.item.list?.template&&change.item.list.template!=='genericList'){
+          lines.push(BUSINESS_NAMES[change.key]+': unexpected list template '+change.item.list.template);throw Error('A different-ID match has an unexpected list type. Cloud writes remain disabled.');
+        }
+        lines.push(BUSINESS_NAMES[change.key]+': required internal field names verified');
+      }
+      var signature=JSON.stringify(verified);
+      if(changes.length&&spApprovedMap!==signature){
+        reportBusinessCheck(lines,true);
+        if(!confirm('The following exact-name lists were found in the verified Personal_Business site, but their IDs differ from the originally supplied IDs. Their required internal columns were checked. Use these verified list IDs for this connection?\n\n'+changes.map(function(c){return BUSINESS_NAMES[c.key]+': '+c.actual}).join('\n')+'\n\nCancel to keep all cloud writes disabled.'))throw Error('List identity changes not approved. Cloud writes are disabled.');
+        spApprovedMap=signature;lines.push('Different list IDs explicitly approved for this connection.');
+      }else if(changes.length)lines.push('Different list IDs already approved in this connection.');
+      spResolvedLists=verified;spDrive=null;
+      reportBusinessCheck(lines,false);
+    }catch(e){
+      spResolvedLists=null;spConnected=false;lines.push('','Verification stopped: '+safeError(e));reportBusinessCheck(lines,true);throw e;
+    }
+  }
+  async function connectBusinessWorkspace(token){
+    await resolveBusinessSite(token);await verifyBusinessLists(token);
+    try{
+      await loadBusinessThemes(token);await loadBusinessTopics(token);
+      try{await loadBusinessPresets(token)}catch(e){logActivity('Business instructions could not load; local styles still available. '+safeError(e))}
+      spConnected=true;
+    }catch(e){
+      spConnected=false;reportBusinessCheck([spDiagText,'','List identities verified, but reading records failed: '+safeError(e)],true);throw e;
+    }
   }
   function getBusinessClient(){
     if(spClient)return spClient;
@@ -2331,7 +2413,7 @@ var BAKED_CUSTOM_PRESETS = {};
     var blocked=!!(spBusy||aiOperation||audioBusy||mediaBusy||snipBusy||wantListening||mediaRec||recFinishing);
     var bound=!!spBinding;
     $('spAuth').disabled=blocked;$('spAuth').textContent=spConnected?'Sign out':'Sign in with Microsoft';
-    $('spRefresh').disabled=blocked||!spConnected;$('spNewTheme').disabled=blocked||!spConnected;
+    $('spRefresh').disabled=blocked||!spAccount;$('spRefresh').textContent=spConnected?'Refresh':'Retry connection';$('spNewTheme').disabled=blocked||!spConnected;
     $('spTheme').disabled=blocked||!spConnected||bound;
     $('spTopics').disabled=blocked||!spConnected;$('spPull').disabled=blocked||!spConnected||!$('spTopics').value;
     $('spNewDraft').disabled=blocked;
@@ -2383,18 +2465,16 @@ var BAKED_CUSTOM_PRESETS = {};
   }
   function initBusinessUI(){
     $('spDate').value=$('spDate').value||localDate();
+    $('spDiagCopy').onclick=function(){if(spDiagText)copy(spDiagText).then(function(){toast('Connection check copied')})};
     $('spAuth').onclick=function(){businessAction(spConnected?'Sign out':'Connect',async function(){
       var client=getBusinessClient();
-      if(spConnected){try{await client.logoutPopup({account:spAccount,postLogoutRedirectUri:'https://iamrob1971-ops.github.io/Meeting_Scribe/'})}finally{spConnected=false;spAccount=null;spSiteId=null;spDrive=null;spThemes=[];spTopicRows=[];cloudPresets=Object.create(null);$('spAccount').textContent='';renderThemeOptions();fillPresets()}return}
+      if(spConnected){try{await client.logoutPopup({account:spAccount,postLogoutRedirectUri:'https://iamrob1971-ops.github.io/Meeting_Scribe/'})}finally{spConnected=false;spAccount=null;spSiteId=null;spResolvedLists=null;spApprovedMap='';spDiagText='';$('spDiagnostics').hidden=true;spDrive=null;spThemes=[];spTopicRows=[];cloudPresets=Object.create(null);$('spAccount').textContent='';renderThemeOptions();fillPresets()}return}
       var result=await client.loginPopup({scopes:BUSINESS_SCOPES,prompt:'select_account'});
-      spAccount=result.account;spSiteId=null;spDrive=null;spConnected=false;
-      await resolveBusinessSite(result.accessToken);
-      await loadBusinessThemes(result.accessToken);
-      spConnected=true;$('spAccount').textContent=spAccount.username||spAccount.name||'Signed in';
-      await loadBusinessTopics(result.accessToken);
-      try{await loadBusinessPresets(result.accessToken)}catch(e){logActivity('Business instructions could not load; local styles still available. '+safeError(e))}
+      spAccount=result.account;spSiteId=null;spDrive=null;spConnected=false;spResolvedLists=null;spApprovedMap='';spDiagText='';$('spDiagnostics').hidden=true;
+      $('spAccount').textContent=spAccount.username||spAccount.name||'Signed in';
+      await connectBusinessWorkspace(result.accessToken);
     })};
-    $('spRefresh').onclick=function(){businessAction('Refresh business workspace',async function(){var token=await businessToken();await resolveBusinessSite(token);await loadBusinessThemes(token);await loadBusinessTopics(token);await loadBusinessPresets(token)})};
+    $('spRefresh').onclick=function(){businessAction('Refresh business workspace',async function(){var token=await businessToken();await connectBusinessWorkspace(token)})};
     $('spTheme').onchange=function(){spThemeId=this.value;saveNow();businessAction('Load topics',async function(){await loadBusinessTopics(await businessToken())})};
     $('spTopics').onchange=renderBusinessControls;
     ['spType','spDate','spRecordStatus','spConfidentiality','spOrganization','spTags'].forEach(function(id){$(id).addEventListener('change',function(){if(id==='spConfidentiality'&&['Internal','Confidential'].includes(this.value)){$('tier').value='paid';saveProviderInputs()}scheduleSave()})});
