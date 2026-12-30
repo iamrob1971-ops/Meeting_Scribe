@@ -602,7 +602,7 @@ var BAKED_CUSTOM_PRESETS = {};
    ===================================================================== */
 (function(){
   // MSAL's popup returns to this page; do not initialize or modify draft storage during the authorization response.
-  if(window.opener&&/(?:^|[?&#])(?:code|error|state)=/.test(String(location.hash||'')+'&'+String(location.search||'')))return;
+  if((window.opener||window.parent!==window)&&/(?:^|[?&#])(?:code|error|state)=/.test(String(location.hash||'')+'&'+String(location.search||'')))return;
   var $ = function(id){return document.getElementById(id)};
   var recBtn=$('recBtn'), page=$('page'), scribe=$('scribe'), interimBox=$('interimBox'), out=$('out');
   var interim='', wantListening=false, recognition=null, lastResultAt=0, seconds=0, tick=null, wakeLock=null;
@@ -683,7 +683,7 @@ var BAKED_CUSTOM_PRESETS = {};
   function fmt(s){var m=Math.floor(s/60),r=s%60;return m+':'+(r<10?'0':'')+r}
   function setStatus(text,live){$('statusText').textContent=text;$('status').className='pill'+(live?' live':'')}
 
-  var cloudPresets=Object.create(null), spBusy=false, spConnected=false, spAccount=null, spClient=null, spSiteId=null;
+  var cloudPresets=Object.create(null), spBusy=false, spAutoConnecting=false, spConnected=false, spAccount=null, spClient=null, spSiteId=null;
   var sessionId=newId();
   var spBinding=null, spDraftId=newId(), spThemes=[], spTopicRows=[], spFiles=[], spLinks=[], spStateExtra={}, spThemeId='';
   var checkpoints=[], selectedCheckpointId='', finalInfo=null;
@@ -2076,6 +2076,9 @@ var BAKED_CUSTOM_PRESETS = {};
     page.scrollTop=page.scrollHeight;
     setStatus('Session restored',false);
     checkNotesState();updateUI();saveNow();renderRecBar();renderFailedBar();
+    if(spConnected&&spAccount&&!spAutoConnecting){
+      businessToken().then(function(token){return loadBusinessTopics(token)}).catch(function(e){logActivity('Restored local draft; topic list refresh failed: '+safeError(e));renderBusinessControls()});
+    }
   }
   function hideRestore(){$('restoreBar').classList.remove('show');pendingPrev=null;try{localStorage.removeItem(AS_PREV)}catch(e){}}
 
@@ -2224,6 +2227,8 @@ var BAKED_CUSTOM_PRESETS = {};
   });
   var spResolvedLists=null,spApprovedMap='',spDiagText='';
   var GRAPH='https://graph.microsoft.com/v1.0',BUSINESS_SCOPES=['User.Read','Sites.ReadWrite.All'];
+  var BUSINESS_TENANT='daa6322e-b4e5-415c-8cc7-258c866f29d7';
+  var BUSINESS_ACCOUNT_KEY='ms_business_preferred_account_v1',BUSINESS_SIGNOUT_KEY='ms_business_signed_out_v1';
   var spLoadEpoch=0, spDrive=null;
   function businessStatus(msg){$('spState').textContent=msg}
   function localDate(iso){var d=iso?new Date(iso):new Date();if(isNaN(d.getTime()))d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -2317,7 +2322,7 @@ var BAKED_CUSTOM_PRESETS = {};
     $('spDiagnostics').open=!!problem;
   }
   function canonicalListId(id){return String(id||'').replace(/[{}]/g,'').toLowerCase()}
-  async function verifyBusinessLists(token){
+  async function verifyBusinessLists(token,interactive){
     spResolvedLists=null;spConnected=false;
     var lines=['Resolved site: '+BUSINESS_SITE,'Site ID: '+spSiteId,''];
     try{
@@ -2356,6 +2361,7 @@ var BAKED_CUSTOM_PRESETS = {};
       var signature=JSON.stringify(verified);
       if(changes.length&&spApprovedMap!==signature){
         reportBusinessCheck(lines,true);
+        if(interactive===false)throw Error('List ID changes need approval. Click Retry connection to review them. No cloud writes allowed.');
         if(!confirm('The following exact-name lists were found in the verified root Communication site, but their IDs differ from the originally supplied IDs. Their required internal columns were checked. Use these verified list IDs for this connection?\n\n'+changes.map(function(c){return BUSINESS_NAMES[c.key]+': '+c.actual}).join('\n')+'\n\nCancel to keep all cloud writes disabled.'))throw Error('List identity changes not approved. Cloud writes are disabled.');
         spApprovedMap=signature;lines.push('Different list IDs explicitly approved for this connection.');
       }else if(changes.length)lines.push('Different list IDs already approved in this connection.');
@@ -2365,11 +2371,12 @@ var BAKED_CUSTOM_PRESETS = {};
       spResolvedLists=null;spConnected=false;lines.push('','Verification stopped: '+safeError(e));reportBusinessCheck(lines,true);throw e;
     }
   }
-  async function connectBusinessWorkspace(token){
-    await resolveBusinessSite(token);await verifyBusinessLists(token);
+  async function connectBusinessWorkspace(token,interactive){
+    await resolveBusinessSite(token);await verifyBusinessLists(token,interactive);
     try{
-      await loadBusinessThemes(token);await loadBusinessTopics(token);
+      await loadBusinessThemes(token);var loadedTheme=$('spTheme').value||spThemeId;await loadBusinessTopics(token);
       try{await loadBusinessPresets(token)}catch(e){logActivity('Business instructions could not load; local styles still available. '+safeError(e))}
+      if(loadedTheme!==($('spTheme').value||spThemeId))await loadBusinessTopics(token);
       spConnected=true;
     }catch(e){
       spConnected=false;reportBusinessCheck([spDiagText,'','List identities verified, but reading records failed: '+safeError(e)],true);throw e;
@@ -2378,8 +2385,41 @@ var BAKED_CUSTOM_PRESETS = {};
   function getBusinessClient(){
     if(spClient)return spClient;
     if(!window.msal||!window.msal.PublicClientApplication)throw Error('Microsoft sign-in library did not load. Local capture remains available. Refresh and retry.');
-    spClient=new window.msal.PublicClientApplication({auth:{clientId:'bc4efc91-8b56-4f59-bf0e-f42e4724e2f6',authority:'https://login.microsoftonline.com/daa6322e-b4e5-415c-8cc7-258c866f29d7',redirectUri:'https://iamrob1971-ops.github.io/Meeting_Scribe/'},cache:{cacheLocation:'sessionStorage',storeAuthStateInCookie:false}});
+    spClient=new window.msal.PublicClientApplication({auth:{clientId:'bc4efc91-8b56-4f59-bf0e-f42e4724e2f6',authority:'https://login.microsoftonline.com/'+BUSINESS_TENANT,redirectUri:'https://iamrob1971-ops.github.io/Meeting_Scribe/'},cache:{cacheLocation:'localStorage',storeAuthStateInCookie:false}});
     return spClient;
+  }
+  function businessCachedAccount(client){
+    // Do not silently use a different identity, especially when other Scribe apps share this origin.
+    var accounts=client.getAllAccounts().filter(function(a){return a&&String(a.tenantId||'').toLowerCase()===BUSINESS_TENANT&&a.homeAccountId});
+    var preferred=load(BUSINESS_ACCOUNT_KEY);
+    if(preferred)return accounts.find(function(a){return a.homeAccountId===preferred})||null;
+    return accounts.length===1?accounts[0]:null;
+  }
+  function rememberBusinessAccount(account){
+    if(!account||String(account.tenantId||'').toLowerCase()!==BUSINESS_TENANT||!account.homeAccountId)throw Error('The authenticated account is not in the expected Microsoft tenant. No SharePoint connection was made.');
+    spAccount=account;
+    store(BUSINESS_ACCOUNT_KEY,account.homeAccountId);store(BUSINESS_SIGNOUT_KEY,null);
+    $('spAccount').textContent=account.username||account.name||'Signed in';
+  }
+  async function autoConnectBusiness(){
+    // No popups, list-remapping confirmations, draft pull, or cloud writes on startup.
+    if(spBusy||spAutoConnecting||spConnected||load(BUSINESS_SIGNOUT_KEY)==='1')return false;
+    // The page can also run in a hidden Microsoft OAuth iframe. Never start nested authentication.
+    if(window.parent!==window)return false;
+    var client,account;
+    try{client=getBusinessClient();account=businessCachedAccount(client)}catch(e){businessStatus('Local draft · sign in when ready');return false}
+    if(!account)return false;
+    spAutoConnecting=true;businessStatus('Restoring Microsoft connection…');renderBusinessControls();
+    try{
+      // Retain the selected cached account for explicit retry if network/site verification fails.
+      spAccount=account;$('spAccount').textContent=account.username||account.name||'Cached Microsoft account';
+      var result=await client.acquireTokenSilent({account:account,scopes:BUSINESS_SCOPES});
+      rememberBusinessAccount(result.account||account);
+      await connectBusinessWorkspace(result.accessToken,false);
+      businessStatus('Connected automatically');return true;
+    }catch(e){
+      spConnected=false;businessStatus('Saved sign-in · reconnect if needed');logActivity('Automatic business connection: '+safeError(e));return false;
+    }finally{spAutoConnecting=false;renderBusinessControls()}
   }
   async function businessToken(){
     if(!spAccount)throw Error('Sign in to the Business Workspace first.');
@@ -2410,7 +2450,7 @@ var BAKED_CUSTOM_PRESETS = {};
     $('spTopics').value='';renderBusinessControls();renderAssets();renderRecBar();renderFailedBar();
   }
   function renderBusinessControls(){
-    var blocked=!!(spBusy||aiOperation||audioBusy||mediaBusy||snipBusy||wantListening||mediaRec||recFinishing);
+    var blocked=!!(spBusy||spAutoConnecting||aiOperation||audioBusy||mediaBusy||snipBusy||wantListening||mediaRec||recFinishing);
     var bound=!!spBinding;
     $('spAuth').disabled=blocked;$('spAuth').textContent=spConnected?'Sign out':'Sign in with Microsoft';
     $('spRefresh').disabled=blocked||!spAccount;$('spRefresh').textContent=spConnected?'Refresh':'Retry connection';$('spNewTheme').disabled=blocked||!spConnected;
@@ -2442,7 +2482,7 @@ var BAKED_CUSTOM_PRESETS = {};
     sel.replaceChildren();var o=document.createElement('option');o.value='';o.textContent='Select existing topic…';sel.append(o);
     spTopicRows=[];if(!theme)return;
     var rows=await graphPages(token,itemQuery(graphPath('topics')+'/items',{'$expand':'fields($select=Title,TopicId,ThemeId,EntryDate,EntryType,Status,IsDeleted)','$filter':"fields/ThemeId eq '"+odata(theme)+"'",'$top':'200'}));
-    if(epoch!==spLoadEpoch)return;
+    if(epoch!==spLoadEpoch||theme!==($('spTheme').value||spThemeId))return;
     spTopicRows=rows.filter(function(r){return r.fields&&!isDeleted(r.fields)&&r.fields.ThemeId===theme}).sort(function(a,b){return String(b.fields.EntryDate||'').localeCompare(String(a.fields.EntryDate||''))});
     spTopicRows.forEach(function(r){var f=r.fields,o=document.createElement('option');o.value=String(r.id);o.textContent=(f.Title||'Untitled')+' · '+(f.EntryType||'')+' · #'+r.id;sel.append(o)});
     if(spTopicRows.some(function(r){return String(r.id)===String(selected)}))sel.value=String(selected);
@@ -2454,10 +2494,12 @@ var BAKED_CUSTOM_PRESETS = {};
     rows.forEach(function(r){var f=r.fields||{};if(f.Title&&f.AIInstructions&&String(f.IsActive).toLowerCase()!=='false'&&String(f.App_Theme||'Business').toLowerCase()==='business'){
       next['cloud:'+f.Title]={cloud:true,label:f.Instruction_Title||f.Title,text:f.AIInstructions,spId:String(r.id),etag:itemTag(r),key:f.Title};
     }});
+    // A recovered draft may contain a saved copy of a cloud instruction which was removed or is not visible now. Keep that local draft instruction intact.
+    if(/^cloud:/.test(presetId)&&cloudPresets[presetId]&&!cloudPresets[presetId].spId&&!next[presetId])next[presetId]=cloudPresets[presetId];
     cloudPresets=next;fillPresets();
   }
   async function businessAction(label,fn){
-    if(spBusy||aiOperation||audioBusy||mediaBusy||snipBusy||wantListening||mediaRec||recFinishing){toast('Pause recording and finish any active operation first.');return false}
+    if(spBusy||spAutoConnecting||aiOperation||audioBusy||mediaBusy||snipBusy||wantListening||mediaRec||recFinishing){toast('Pause recording and finish any active operation first.');return false}
     spBusy=true;businessStatus(label+'…');page.readOnly=true;out.contentEditable='false';updateUI();
     try{await fn();businessStatus(label+' complete');return true}
     catch(e){businessStatus(label+' failed · '+safeError(e));logActivity('Business workspace: '+safeError(e));toast(safeError(e));return false}
@@ -2468,11 +2510,11 @@ var BAKED_CUSTOM_PRESETS = {};
     $('spDiagCopy').onclick=function(){if(spDiagText)copy(spDiagText).then(function(){toast('Connection check copied')})};
     $('spAuth').onclick=function(){businessAction(spConnected?'Sign out':'Connect',async function(){
       var client=getBusinessClient();
-      if(spConnected){try{await client.logoutPopup({account:spAccount,postLogoutRedirectUri:'https://iamrob1971-ops.github.io/Meeting_Scribe/'})}finally{spConnected=false;spAccount=null;spSiteId=null;spResolvedLists=null;spApprovedMap='';spDiagText='';$('spDiagnostics').hidden=true;spDrive=null;spThemes=[];spTopicRows=[];cloudPresets=Object.create(null);$('spAccount').textContent='';renderThemeOptions();fillPresets()}return}
+      if(spConnected){store(BUSINESS_SIGNOUT_KEY,'1');store(BUSINESS_ACCOUNT_KEY,null);try{await client.logoutPopup({account:spAccount,postLogoutRedirectUri:'https://iamrob1971-ops.github.io/Meeting_Scribe/'})}finally{spConnected=false;spAccount=null;spSiteId=null;spResolvedLists=null;spApprovedMap='';spDiagText='';$('spDiagnostics').hidden=true;spDrive=null;spThemes=[];spTopicRows=[];cloudPresets=Object.create(null);$('spAccount').textContent='';renderThemeOptions();fillPresets()}return}
       var result=await client.loginPopup({scopes:BUSINESS_SCOPES,prompt:'select_account'});
-      spAccount=result.account;spSiteId=null;spDrive=null;spConnected=false;spResolvedLists=null;spApprovedMap='';spDiagText='';$('spDiagnostics').hidden=true;
-      $('spAccount').textContent=spAccount.username||spAccount.name||'Signed in';
-      await connectBusinessWorkspace(result.accessToken);
+      spSiteId=null;spDrive=null;spConnected=false;spResolvedLists=null;spApprovedMap='';spDiagText='';$('spDiagnostics').hidden=true;
+      rememberBusinessAccount(result.account);
+      await connectBusinessWorkspace(result.accessToken,true);
     })};
     $('spRefresh').onclick=function(){businessAction('Refresh business workspace',async function(){var token=await businessToken();await connectBusinessWorkspace(token)})};
     $('spTheme').onchange=function(){spThemeId=this.value;saveNow();businessAction('Load topics',async function(){await loadBusinessTopics(await businessToken())})};
@@ -2712,6 +2754,8 @@ var BAKED_CUSTOM_PRESETS = {};
   })();
 
   initBusinessUI();renderCheckpoints();updateUI();
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',autoConnectBusiness,{once:true});
+  else setTimeout(autoConnectBusiness,0);
 })();
 </script>
 </body>
