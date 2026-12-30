@@ -258,7 +258,7 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
     <details class="business-panel" id="businessPanel" open>
       <summary>Business Workspace <span id="spState" class="mini-status">Local draft · not connected</span></summary>
       <div class="business-body">
-        <div class="biz-row"><a href="https://rmr1971.sharepoint.com/sites/Personal_Business/" target="_blank" rel="noopener noreferrer">Personal_Business</a><span class="spacer"></span><button class="btn sm" id="spAuth">Sign in with Microsoft</button><button class="btn sm" id="spRefresh">Refresh</button></div>
+        <div class="biz-row"><a href="https://rmr1971.sharepoint.com/Lists/Business_Themes/" target="_blank" rel="noopener noreferrer">Business lists · Communication site</a><span class="spacer"></span><button class="btn sm" id="spAuth">Sign in with Microsoft</button><button class="btn sm" id="spRefresh">Refresh</button></div>
         <div id="spAccount" class="mini-status"></div>
         <details id="spDiagnostics" class="mini-status" hidden><summary id="spDiagSummary">SharePoint connection check</summary>
           <pre id="spDiagOutput" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:white;border:1px solid var(--line);padding:8px;border-radius:6px;font:inherit"></pre>
@@ -2208,7 +2208,7 @@ var BAKED_CUSTOM_PRESETS = {};
 
 
   /* M2: only the user's confirmed business site and list IDs. No devotional routes. */
-  var BUSINESS_SITE='https://rmr1971.sharepoint.com/sites/Personal_Business';
+  var BUSINESS_SITE='https://rmr1971.sharepoint.com';
   var BUSINESS_LISTS=Object.freeze({
     themes:'e18bf6f9-5f0a-4c3c-b13b-ac7a1c6d51b8',topics:'672d152a-6a32-4207-a1a2-7ccf1c5c2e18',
     chats:'a8b6a201-6ef5-4748-a624-e6bc20dff7d1',instructions:'f694f395-67a5-45b2-a5c1-32e4d8c0d655',
@@ -2307,8 +2307,8 @@ var BAKED_CUSTOM_PRESETS = {};
   }
   async function resolveBusinessSite(token){
     if(spSiteId)return spSiteId;
-    var r=await graphCall(token,'/sites/rmr1971.sharepoint.com:/sites/Personal_Business?$select=id,webUrl');
-    if(!r.id||String(r.webUrl||'').replace(/\/$/,'').toLowerCase()!==BUSINESS_SITE.toLowerCase())throw Error('Graph did not resolve the confirmed Personal_Business site. No writes allowed.');
+    var r=await graphCall(token,'/sites/rmr1971.sharepoint.com?$select=id,webUrl');
+    if(!r.id||String(r.webUrl||'').replace(/\/$/,'').toLowerCase()!==BUSINESS_SITE.toLowerCase())throw Error('Graph did not resolve the confirmed root Communication site. No writes allowed.');
     spSiteId=r.id;return spSiteId;
   }
   function reportBusinessCheck(lines,problem){
@@ -2335,7 +2335,7 @@ var BAKED_CUSTOM_PRESETS = {};
       if(missing.length){
         lines.push('','Unable to verify: '+missing.join(', '),'Lists visible in the resolved site:');
         rows.slice(0,100).forEach(function(r){lines.push(String(r.displayName||r.name||'(unnamed)')+' · '+String(r.id||''))});
-        throw Error('Some expected Business lists cannot be verified in Personal_Business. Open the connection check below; cloud writes are disabled.');
+        throw Error('Some expected Business lists cannot be verified in the root Communication site. Open the connection check below; cloud writes are disabled.');
       }
       if(new Set(Object.values(verified)).size!==Object.keys(BUSINESS_NAMES).length)throw Error('Two business list names resolved to the same ID. Cloud writes are disabled.');
       // An exact-name match is not enough to adopt a different GUID silently. Verify the columns,
@@ -2356,7 +2356,7 @@ var BAKED_CUSTOM_PRESETS = {};
       var signature=JSON.stringify(verified);
       if(changes.length&&spApprovedMap!==signature){
         reportBusinessCheck(lines,true);
-        if(!confirm('The following exact-name lists were found in the verified Personal_Business site, but their IDs differ from the originally supplied IDs. Their required internal columns were checked. Use these verified list IDs for this connection?\n\n'+changes.map(function(c){return BUSINESS_NAMES[c.key]+': '+c.actual}).join('\n')+'\n\nCancel to keep all cloud writes disabled.'))throw Error('List identity changes not approved. Cloud writes are disabled.');
+        if(!confirm('The following exact-name lists were found in the verified root Communication site, but their IDs differ from the originally supplied IDs. Their required internal columns were checked. Use these verified list IDs for this connection?\n\n'+changes.map(function(c){return BUSINESS_NAMES[c.key]+': '+c.actual}).join('\n')+'\n\nCancel to keep all cloud writes disabled.'))throw Error('List identity changes not approved. Cloud writes are disabled.');
         spApprovedMap=signature;lines.push('Different list IDs explicitly approved for this connection.');
       }else if(changes.length)lines.push('Different list IDs already approved in this connection.');
       spResolvedLists=verified;spDrive=null;
