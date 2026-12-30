@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meeting Scribe</title>
+<script defer src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -188,6 +189,26 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
 .focus-row{padding:8px 20px;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;align-items:center}
 .focus-row input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
 @media(max-width:600px){.ai-grid{grid-template-columns:1fr}.focus-row{flex-wrap:wrap}}
+
+.business-panel,.checkpoint-panel{background:#f8fafc;border-bottom:1px solid var(--line);padding:0 14px}
+.business-panel>summary,.checkpoint-panel>summary{cursor:pointer;color:var(--navy);font-weight:700;padding:10px 0;font-size:14px}
+.business-body,.checkpoint-body{display:grid;gap:9px;padding:0 0 12px}
+.biz-row{display:flex;gap:7px;flex-wrap:wrap;align-items:flex-end}
+.biz-row label{display:grid;gap:3px;font-size:11px;color:var(--muted);min-width:90px;flex:0 1 auto}
+.biz-row input,.biz-row select{font:inherit;font-size:12px;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 7px;background:white;max-width:100%}
+.biz-grow{flex:1 1 170px!important;min-width:0!important}
+.mini-status{font-size:11.5px;color:var(--muted);font-weight:500;overflow-wrap:anywhere}
+.business-body .btn,.checkpoint-body .btn{white-space:normal}
+.asset-list{display:grid;gap:5px;font-size:12px;max-height:150px;overflow:auto;overflow-wrap:anywhere}
+.asset-item{display:flex;gap:8px;align-items:center}
+.checkpoint-panel{background:#f0f7ff}
+.cp-out{padding:9px 12px;background:white;border:1px solid #bfdbfe;border-radius:8px;min-height:0;max-height:290px;font-size:13px;cursor:default}
+.cp-out:empty{display:none}
+#cpPreview{margin:0;max-height:250px}
+#cpQuestions{display:grid;gap:5px}
+.cp-question{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:6px;align-items:center;font-size:12px}
+.cp-question select{border:1px solid var(--line);border-radius:6px;background:white;padding:3px}
+@media(max-width:600px){.biz-row label{flex:1 1 130px}.cp-question{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -230,6 +251,46 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
       <button class="btn sm" id="discardBtn">Discard</button>
     </div>
 
+    <details class="business-panel" id="businessPanel" open>
+      <summary>Business Workspace <span id="spState" class="mini-status">Local draft · not connected</span></summary>
+      <div class="business-body">
+        <div class="biz-row"><a href="https://rmr1971.sharepoint.com/sites/Personal_Business/" target="_blank" rel="noopener noreferrer">Personal_Business</a><span class="spacer"></span><button class="btn sm" id="spAuth">Sign in with Microsoft</button><button class="btn sm" id="spRefresh">Refresh</button></div>
+        <div id="spAccount" class="mini-status"></div>
+        <div class="biz-row">
+          <label class="biz-grow">Theme <select id="spTheme"><option value="">Select business theme…</option></select></label>
+          <button class="btn sm" id="spNewTheme">+ Theme</button>
+        </div>
+        <div class="biz-row">
+          <label class="biz-grow">Existing topic <select id="spTopics"><option value="">Select existing topic…</option></select></label>
+          <button class="btn sm" id="spPull">Pull topic</button>
+        </div>
+        <div class="biz-row">
+          <label>Entry type <select id="spType"><option>Meeting</option><option>Call</option><option>Note</option><option>Research</option><option>Reference</option><option>Media</option><option>PersonalAdmin</option></select></label>
+          <label>Date <input id="spDate" type="date"></label>
+          <label>Status <select id="spRecordStatus"><option>Draft</option><option>Active</option><option>Completed</option><option>Archived</option></select></label>
+          <label>Confidentiality <select id="spConfidentiality"><option>Personal</option><option>Public</option><option>Internal</option><option>Confidential</option></select></label>
+          <label class="biz-grow">Organization <input id="spOrganization" type="text" maxlength="255" placeholder="Optional"></label>
+          <label class="biz-grow">Tags <input id="spTags" type="text" placeholder="Optional tags"></label>
+        </div>
+        <div class="biz-row">
+          <button class="btn sm" id="spNewDraft" title="Detach from the saved record; keep the current working content as a new draft">New / detach draft</button>
+          <button class="btn success sm" id="spSaveNew">Save new topic</button>
+          <button class="btn primary sm" id="spReplace">Save / Replace</button>
+          <button class="btn sm" id="spAppend" title="Append current final summary only; source, prior notes, chat and attachments remain unchanged">Append summary only</button>
+        </div>
+        <div id="spBinding" class="mini-status">No topic bound. Save creates a new record in the selected theme.</div>
+        <div class="biz-row">
+          <input type="file" id="spFileInput" multiple hidden>
+          <button class="btn sm" id="spUploadFiles">Upload documents</button>
+          <button class="btn sm" id="spUploadSnips">Save attached snips</button>
+          <button class="btn sm" id="spAddLink">Add link</button>
+          <button class="btn sm" id="spRecoverFiles" title="Find library files already linked by TopicId after interrupted uploads">Recover file links</button>
+        </div>
+        <div id="spAssets" class="asset-list"></div>
+        <small>Cloud saves are explicit. Recordings stay on this device unless exported separately. SharePoint access is determined by your account permissions.</small>
+      </div>
+    </details>
+
     <!-- Meeting details -->
     <div class="ctx-bar">
       <span><b>Topic:</b> <input type="text" id="projectInput" placeholder="Meeting topic..." style="width:190px"></span>
@@ -259,7 +320,9 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
       <span id="recText"></span>
       <button class="btn sm" id="recTranscribeBtn" style="margin-left:auto" type="button">✨ AI transcript of recording</button>
       <button class="btn sm" id="recDownloadBtn" type="button">Download</button>
-      <button class="btn sm" id="recDiscardBtn" type="button">Discard</button>
+      <button class="btn sm" id="recDiscardBtn" type="button">Discard session audio</button>
+      <button class="btn sm" id="recArchiveBtn" type="button" hidden>Download other local recordings</button>
+      <button class="btn sm" id="recAdoptBtn" type="button" hidden>Associate unassigned audio</button>
     </div>
 
     <!-- Failed audio slices kept for retry -->
@@ -308,7 +371,7 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
       <h2>Meeting Minutes &amp; Tasks</h2>
       <div style="display:flex;gap:8px;align-items:center">
         <button class="btn sm" id="expandBtn" title="Expand full screen">⛶ Expand</button>
-        <button class="btn primary" id="sumBtn" disabled>Summarize with AI</button>
+        <button class="btn primary" id="sumBtn" disabled title="Generate final minutes from all available source text and completed checkpoint history">Final summary with AI</button>
       </div>
     </div>
     
@@ -317,6 +380,7 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
       <button class="btn sm" id="editInst">Edit instructions</button>
     </div>
     <label class="focus-row">Additional focus <input id="meetingFocus" placeholder="Optional focus for this meeting only"></label>
+    <details class="business-panel"><summary>Meeting-only instructions</summary><div class="business-body"><textarea id="sessionInstruction" rows="3" placeholder="Optional replacement instructions for this meeting’s final summary; the reusable preset stays unchanged." style="font:inherit;resize:vertical;padding:8px;border:1px solid var(--line);border-radius:6px"></textarea></div></details>
 
     <details class="cfg" id="cfg">
       <summary>AI provider &amp; settings</summary>
@@ -346,6 +410,25 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
         <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="remember" checked> Remember keys on this device</label>
       </div>
     </details>
+        <details id="checkpointPanel" class="checkpoint-panel" open>
+      <summary>Live Meeting Intelligence <span id="cpBadge" class="mini-status">No checkpoints</span></summary>
+      <div class="checkpoint-body">
+        <div class="biz-row">
+          <button class="btn primary sm" id="checkpointBtn" title="Generate a preliminary brief using the newly finalized transcript; recording continues">⚡ Interim summary</button>
+          <label>Review scope <select id="checkpointScope"><option value="incremental">New discussion + prior brief</option><option value="full">Full meeting so far</option></select></label>
+          <label style="display:flex;align-items:center;gap:4px"><input id="cpIncludeSnips" type="checkbox"> Include selected snips</label>
+          <button class="btn sm" id="cpCopy">Copy brief</button>
+          <button class="btn sm" id="cpClear">Clear checkpoints</button>
+        </div>
+        <div id="cpStatus" class="mini-status" role="status">Manual checkpoints use the selected Gemini profile. Final minutes stay separate.</div>
+        <div class="biz-row"><label class="biz-grow">Checkpoint history <select id="cpHistory"><option value="">No completed checkpoints</option></select></label></div>
+        <div id="cpPreview" class="ai-preview" hidden aria-label="Streaming preliminary brief"></div>
+        <div id="cpResult" class="out cp-out" aria-live="polite"></div>
+        <div id="cpQuestions"></div>
+        <small>Preliminary analysis, not confirmed minutes. Earlier conclusions may change; the final summary reconciles the full available source with the checkpoint history.</small>
+      </div>
+    </details>
+
     <div id="aiStatus" class="ai-status" role="status">Ready · Gemini</div>
     <div id="streamPreview" class="ai-preview" hidden aria-label="Streaming draft; existing summary not yet replaced"></div>
     <div style="padding:0 20px 6px" id="cancelAIWrap" hidden><button class="btn sm" id="cancelAI" type="button">Cancel AI request</button></div>
@@ -398,7 +481,8 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
     </div>
   </div>
   <div class="dlg-f">
-    <button class="btn primary" id="instSave">Save</button>
+    <button class="btn primary" id="instSave">Save locally</button>
+    <button class="btn success" id="instCloudSave" title="Explicitly publish this instruction to Business_Instructions">Save to Business Instructions</button>
     <button class="btn" id="instSaveAsNew" title="Create a new named style with this prompt">Save as New Style</button>
     <button class="btn" id="instDelete" style="display:none;color:#B91C1C" title="Delete this custom preset">Delete Style</button>
     <button class="btn" id="instReset">Reset to Built-in</button>
@@ -492,6 +576,8 @@ var BAKED_CUSTOM_PRESETS = {};
    SECTION 2 - APPLICATION LOGIC
    ===================================================================== */
 (function(){
+  // MSAL's popup returns to this page; do not initialize or modify draft storage during the authorization response.
+  if(window.opener&&/(?:^|[?&#])(?:code|error|state)=/.test(String(location.hash||'')+'&'+String(location.search||'')))return;
   var $ = function(id){return document.getElementById(id)};
   var recBtn=$('recBtn'), page=$('page'), scribe=$('scribe'), interimBox=$('interimBox'), out=$('out');
   var interim='', wantListening=false, recognition=null, lastResultAt=0, seconds=0, tick=null, wakeLock=null;
@@ -572,6 +658,11 @@ var BAKED_CUSTOM_PRESETS = {};
   function fmt(s){var m=Math.floor(s/60),r=s%60;return m+':'+(r<10?'0':'')+r}
   function setStatus(text,live){$('statusText').textContent=text;$('status').className='pill'+(live?' live':'')}
 
+  var cloudPresets=Object.create(null), spBusy=false, spConnected=false, spAccount=null, spClient=null, spSiteId=null;
+  var sessionId=newId();
+  var spBinding=null, spDraftId=newId(), spThemes=[], spTopicRows=[], spFiles=[], spLinks=[], spStateExtra={}, spThemeId='';
+  var checkpoints=[], selectedCheckpointId='', finalInfo=null;
+  function newId(){return crypto.randomUUID?crypto.randomUUID():'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)}
   /* Named Presets Management */
   var CUSTOM_KEY='ms_custom_presets_v1';
   function getCustomPresets(){
@@ -585,7 +676,7 @@ var BAKED_CUSTOM_PRESETS = {};
   }
   function getAllPresets(){
     var customs=getCustomPresets();
-    return Object.assign({}, BUILTIN_PRESETS, customs);
+    return Object.assign({}, BUILTIN_PRESETS, customs, cloudPresets);
   }
 
   function fillPresets(){
@@ -598,7 +689,7 @@ var BAKED_CUSTOM_PRESETS = {};
       var o=document.createElement('option');o.value=id;
       var isCustom=!!getCustomPresets()[id];
       var isEdited=!!load('ms_inst_'+id);
-      o.textContent=p.label+(isCustom?' [Custom]':(isEdited?' [Edited]':''));
+      o.textContent=p.label+(p.cloud?' [Business cloud]':'')+(isCustom?' [Custom]':(isEdited?' [Edited]':''));
       sel.appendChild(o);
     });
 
@@ -674,7 +765,7 @@ var BAKED_CUSTOM_PRESETS = {};
       saveCustomPresets(customs);
       toast('Custom style updated');
     } else {
-      store('ms_inst_'+presetId, v===BUILTIN_PRESETS[presetId].text.trim()?null:v);
+      var base=getAllPresets()[presetId];store('ms_inst_'+presetId, base&&v===base.text.trim()?null:v);
       toast('Saved as default for this device');
     }
     fillPresets();
@@ -714,7 +805,7 @@ var BAKED_CUSTOM_PRESETS = {};
 
   $('instReset').addEventListener('click',function(){
     store('ms_inst_'+presetId,null);
-    $('instText').value=BUILTIN_PRESETS[presetId].text;
+    $('instText').value=(getAllPresets()[presetId]||BUILTIN_PRESETS['mtg-minutes']).text;
     countInst();
     fillPresets();
     toast('Reset to built-in instructions');
@@ -793,9 +884,12 @@ var BAKED_CUSTOM_PRESETS = {};
     var words=val?val.split(/\s+/).length:0;
     $('words').textContent=words+' words';
     ['copyBtn','clearBtn','sumBtn'].forEach(function(id){$(id).disabled=!has});
-    var active=!!(aiOperation||audioBusy||mediaBusy||snipBusy);
-    $('sumBtn').disabled=active||(!has&&!snips.some(function(x){return x.include!==false}));
-    $('clearBtn').disabled=active||wantListening||(!has&&!snips.length&&!out.innerText.trim());
+    var active=!!(aiOperation||audioBusy||mediaBusy||snipBusy||spBusy||recFinishing);
+    $('sumBtn').disabled=active||wantListening||!!mediaRec||(!has&&!snips.some(function(x){return x.include!==false}));
+    $('checkpointBtn').disabled=active||!has;
+    $('cpIncludeSnips').disabled=active||!snips.length;
+    renderBusinessControls();
+    $('clearBtn').disabled=active||wantListening||(!has&&!snips.length&&!out.innerText.trim()&&!checkpoints.length&&!spBinding);
     $('attachAudioBtn').disabled=active;
     $('attachSnipBtn').disabled=active;
     $('attachMediaBtn').disabled=active;
@@ -807,6 +901,7 @@ var BAKED_CUSTOM_PRESETS = {};
     $('discardBtn').disabled=active;
     ['tier','busyPolicy','freeKey','freePrimary','freeFallback','paidKey','paidModel','remember','checkFree','checkPaid'].forEach(function(id){$(id).disabled=!!(aiOperation||audioBusy||verifyingProfile)});
     if(typeof renderSnipControls==='function')renderSnipControls(active);
+    $('recBtn').disabled=!!(!wantListening&&(spBusy||aiOperation||audioBusy||mediaBusy||snipBusy||recFinishing));
     renderRibbon();
     scheduleSave();
   }
@@ -910,7 +1005,7 @@ var BAKED_CUSTOM_PRESETS = {};
   }
 
   recBtn.addEventListener('click',function(){
-    if(!recognition)return;
+    if(!recognition||(!wantListening&&(spBusy||aiOperation||audioBusy||mediaBusy||snipBusy||recFinishing)))return;
     if(wantListening){
       wantListening=false;
       clearTimeout(restartT);
@@ -1058,7 +1153,7 @@ var BAKED_CUSTOM_PRESETS = {};
 
   function failMarker(rec){return '--- [Failed Audio: '+rec.fileName+' ('+rec.label+') · ref '+rec.id+' · use "Retry failed audio"] ---'}
   async function renderFailedBar(){
-    var all=await faAll(), bar=$('failedBar');
+    var all=(await faAll()).filter(function(r){return r.sessionId===sessionId||(!r.sessionId&&page.value.indexOf(failMarker(r))>=0)}), bar=$('failedBar');
     if(!all.length){bar.style.display='none';return}
     all.sort(function(x,y){return y.savedAt-x.savedAt});
     var names={};all.forEach(function(r){names[r.fileName]=1});
@@ -1082,7 +1177,7 @@ var BAKED_CUSTOM_PRESETS = {};
   async function keepFailed(fileName,chunk,err){
     var rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),fileName:fileName,label:chunk.label,
       chunkIndex:chunk.chunkIndex,totalChunks:chunk.totalChunks,mimeType:chunk.mimeType,blob:chunk.blob,
-      error:safeError(err),savedAt:Date.now()};
+      error:safeError(err),savedAt:Date.now(),sessionId:sessionId};
     var current=page.value.trim();
     page.value=(current?current+"\n\n":"")+failMarker(rec)+"\n";updateUI();
     try{await faPut(rec)}catch(e2){page.value+="(Failed slice could not be saved for retry: "+safeError(e2)+")\n";updateUI();saveNow();throw Error('Failed audio slice could not be stored. Retain the original recording or file and try again.')}
@@ -1090,7 +1185,7 @@ var BAKED_CUSTOM_PRESETS = {};
   }
 
   async function runAudioJob(items){
-    if(audioBusy||aiOperation||mediaBusy||snipBusy)return null;
+    if(audioBusy||aiOperation||mediaBusy||snipBusy||spBusy)return null;
     var route;try{route=createAIRoute('Audio transcription')}catch(e){toast(e.message);return null}
     audioQueueBar.style.display='flex';
     attachAudioBtn.disabled=true;$('retryFailedBtn').disabled=true;$('recTranscribeBtn').disabled=true;
@@ -1162,7 +1257,7 @@ var BAKED_CUSTOM_PRESETS = {};
   function rcChunks(id){return rcTx(['chunks'],'readonly',function(tx){return tx.objectStore('chunks').index('rec').getAll(id)}).then(function(r){return (r||[]).sort(function(x,y){return x.seq-y.seq})})}
   function rcClear(){return rcTx(['meta','chunks'],'readwrite',function(tx){tx.objectStore('meta').clear();return tx.objectStore('chunks').clear()})}
 
-  var mediaRec=null, recStream=null, liveMeta=null, recSaveChain=Promise.resolve();
+  var mediaRec=null, recStream=null, liveMeta=null, recSaveChain=Promise.resolve(),recFinishing=false;
   $('recAudioChk').checked=load('ms_rec_audio')!=='0';
   $('recAudioChk').addEventListener('change',function(){store('ms_rec_audio',this.checked?'1':'0')});
 
@@ -1171,7 +1266,7 @@ var BAKED_CUSTOM_PRESETS = {};
   function recTime(ms){return new Date(ms).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
 
   async function startRecorder(){
-    if(!$('recAudioChk').checked||mediaRec)return;
+    if(!$('recAudioChk').checked||mediaRec||recFinishing)return;
     if(!window.MediaRecorder||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('This browser cannot record audio. Live dictation only.');return}
     try{
       var stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
@@ -1179,7 +1274,7 @@ var BAKED_CUSTOM_PRESETS = {};
       var mime=MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':'';
       var rec=new MediaRecorder(stream,mime?{mimeType:mime,audioBitsPerSecond:32000}:{audioBitsPerSecond:32000});
       var meta={id:'rec_'+Date.now().toString(36),startedAt:Date.now(),endedAt:Date.now(),bytes:0,status:'recording',transcribed:false,
-        mime:(rec.mimeType||'audio/webm').split(';')[0],title:$('title').value||''};
+        mime:(rec.mimeType||'audio/webm').split(';')[0],title:$('title').value||'',sessionId:sessionId};
       var seq=0;
       rec.ondataavailable=function(ev){
         if(!ev.data||!ev.data.size)return;
@@ -1193,10 +1288,11 @@ var BAKED_CUSTOM_PRESETS = {};
       };
       rec.onstop=function(){
         stream.getTracks().forEach(function(t){t.stop()});
-        recSaveChain=recSaveChain.then(function(){meta.status='done';meta.endedAt=Date.now();return rcMetaPut(meta)}).catch(function(){}).then(renderRecBar);
+        recSaveChain=recSaveChain.then(function(){meta.status='done';meta.endedAt=Date.now();return rcMetaPut(meta)}).catch(function(e){toast('Final audio save failed; retain any available recording. '+safeError(e))}).then(function(){recFinishing=false;updateUI();return renderRecBar()});
       };
       mediaRec=rec;recStream=stream;liveMeta=meta;
       await rcMetaPut(meta);
+      if(!wantListening||mediaRec!==rec){stream.getTracks().forEach(function(t){t.stop()});if(mediaRec===rec)mediaRec=null;recFinishing=false;updateUI();return}
       rec.start(10000);
       renderRecBar();
     }catch(e){
@@ -1206,25 +1302,31 @@ var BAKED_CUSTOM_PRESETS = {};
   }
   function stopRecorder(){
     if(!mediaRec)return;
-    var rec=mediaRec;mediaRec=null;recStream=null;liveMeta=null;
-    try{rec.stop()}catch(e){}
+    var rec=mediaRec;mediaRec=null;recStream=null;liveMeta=null;recFinishing=true;
+    try{rec.stop()}catch(e){recFinishing=false}
   }
 
   async function renderRecBar(){
     var bar=$('recBar'),txt=$('recText');
+    if(recFinishing){txt.textContent='Finishing the local audio recording…';bar.style.display='flex';['recTranscribeBtn','recDownloadBtn','recDiscardBtn','recArchiveBtn','recAdoptBtn'].forEach(function(id){$(id).disabled=true});return}
     if(mediaRec&&liveMeta){
       txt.innerHTML='<span class="live-dot"></span><b>Recording audio for an AI transcript</b> · '+recMinutes(liveMeta)+' min · '+fmtBytes(liveMeta.bytes)+' saved in this browser';
-      ['recTranscribeBtn','recDownloadBtn','recDiscardBtn'].forEach(function(id){$(id).disabled=true});
+      ['recTranscribeBtn','recDownloadBtn','recDiscardBtn','recArchiveBtn','recAdoptBtn'].forEach(function(id){$(id).disabled=true});
       bar.style.display='flex';return;
     }
-    var all=(await rcMetaAll()).filter(function(m){return m.bytes>0});
-    if(!all.length){bar.style.display='none';return}
+    var saved=(await rcMetaAll()).filter(function(m){return m.bytes>0});
+    var all=saved.filter(function(m){return m.sessionId===sessionId});
+    var others=saved.filter(function(m){return m.sessionId!==sessionId});
+    $('recArchiveBtn').hidden=!others.length;$('recAdoptBtn').hidden=!others.some(function(m){return !m.sessionId});
+    if(!all.length&&!others.length){bar.style.display='none';return}
     var mins=0,bytes=0,todo=0,interrupted=0,retryNeeded=0;
     all.forEach(function(m){mins+=recMinutes(m);bytes+=m.bytes;if(!m.transcribed)todo++;if(m.status==='recording')interrupted++;if(m.status==='retry-needed')retryNeeded++});
-    txt.innerHTML='🎧 <b>'+all.length+' recording'+(all.length>1?'s':'')+' saved</b> ('+mins+' min, '+fmtBytes(bytes)+')'+
+    txt.innerHTML='🎧 <b>'+all.length+' current-session recording'+(all.length>1?'s':'')+' saved</b> ('+mins+' min, '+fmtBytes(bytes)+')'+
       (todo?' · '+todo+' without an AI transcript yet':' · AI transcript done')+
       (interrupted?' · '+interrupted+' interrupted (still usable)':'')+(retryNeeded?' · '+retryNeeded+' with failed slices; use Retry failed audio':'');
-    $('recTranscribeBtn').disabled=!!(audioBusy||aiOperation||mediaBusy||snipBusy);$('recDownloadBtn').disabled=false;$('recDiscardBtn').disabled=false;
+    $('recTranscribeBtn').disabled=!all.length||!!(audioBusy||aiOperation||mediaBusy||snipBusy||spBusy);$('recDownloadBtn').disabled=!all.length;$('recDiscardBtn').disabled=!all.length;
+    $('recArchiveBtn').disabled=!!(audioBusy||spBusy);$('recAdoptBtn').disabled=!!(audioBusy||spBusy);
+    if(others.length)txt.innerHTML+=' · '+others.length+' other local recording(s) retained';
     bar.style.display='flex';
   }
 
@@ -1236,8 +1338,8 @@ var BAKED_CUSTOM_PRESETS = {};
   }
 
   $('recTranscribeBtn').addEventListener('click',async function(){
-    if(audioBusy||mediaRec||aiOperation||mediaBusy||snipBusy)return;
-    var all=(await rcMetaAll()).filter(function(m){return m.bytes>0}).sort(function(x,y){return x.startedAt-y.startedAt});
+    if(audioBusy||mediaRec||aiOperation||mediaBusy||snipBusy||spBusy||wantListening||recFinishing)return;
+    var all=(await rcMetaAll()).filter(function(m){return m.bytes>0&&m.sessionId===sessionId}).sort(function(x,y){return x.startedAt-y.startedAt});
     var todo=all.filter(function(m){return !m.transcribed});
     if(!todo.length){
       if(!all.length)return;
@@ -1263,7 +1365,7 @@ var BAKED_CUSTOM_PRESETS = {};
   });
 
   $('recDownloadBtn').addEventListener('click',async function(){
-    var all=(await rcMetaAll()).filter(function(m){return m.bytes>0}).sort(function(x,y){return x.startedAt-y.startedAt});
+    var all=(await rcMetaAll()).filter(function(m){return m.bytes>0&&m.sessionId===sessionId}).sort(function(x,y){return x.startedAt-y.startedAt});
     for(var i=0;i<all.length;i++){
       var f=await recordingFile(all[i]),a=document.createElement('a');
       a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();document.body.removeChild(a);
@@ -1273,9 +1375,13 @@ var BAKED_CUSTOM_PRESETS = {};
 
   $('recDiscardBtn').addEventListener('click',async function(){
     if(mediaRec)return;
-    if(!confirm('Delete the saved audio recordings from this browser?'))return;
-    await rcClear().catch(function(){});renderRecBar();toast('Recordings deleted');
+    if(audioBusy||spBusy||!confirm('Delete only recordings associated with this session? Other sessions are retained.'))return;
+    var current=(await rcMetaAll()).filter(function(m){return m.sessionId===sessionId});
+    for(var m of current){var chunks=await rcChunks(m.id);await rcTx(['meta','chunks'],'readwrite',function(tx){chunks.forEach(function(c){tx.objectStore('chunks').delete(c.key)});return tx.objectStore('meta').delete(m.id)})}
+    renderRecBar();toast('Current-session recordings deleted');
   });
+  $('recArchiveBtn').onclick=async function(){var other=(await rcMetaAll()).filter(function(m){return m.bytes>0&&m.sessionId!==sessionId});if(!confirm('Download '+other.length+' recordings from other local sessions?'))return;for(var m of other){var f=await recordingFile(m),a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(url){URL.revokeObjectURL(url)}.bind(null,a.href),60000)}};
+  $('recAdoptBtn').onclick=async function(){if(wantListening||audioBusy||spBusy)return;var legacy=(await rcMetaAll()).filter(function(m){return m.bytes>0&&!m.sessionId});if(!legacy.length)return;if(!confirm('Associate '+legacy.length+' previously unassigned recordings with this session? Only do this if they belong to this meeting: '+legacy.map(function(m){return m.title||m.id}).join(', ')))return;for(var m of legacy){m.sessionId=sessionId;await rcMetaPut(m)}renderRecBar()};
   renderRecBar();
   renderFailedBar();
 
@@ -1485,9 +1591,9 @@ var BAKED_CUSTOM_PRESETS = {};
 
   /* Restore working retry/discard controls for retained audio slices. */
   $('retryFailedBtn').onclick=async function(){
-    if(audioBusy||aiOperation||mediaBusy||snipBusy)return;
+    if(audioBusy||aiOperation||mediaBusy||snipBusy||spBusy||wantListening)return;
     var route;try{route=createAIRoute('Retry audio transcription')}catch(e){toast(safeError(e));return}
-    var all=await faAll();if(!all.length){await renderFailedBar();return}
+    var all=(await faAll()).filter(function(r){return r.sessionId===sessionId||(!r.sessionId&&page.value.includes(failMarker(r)))});if(!all.length){await renderFailedBar();return}
     audioBusy=true;audioQueueBar.style.display='flex';updateUI();
     var successes=0;
     try{
@@ -1499,15 +1605,15 @@ var BAKED_CUSTOM_PRESETS = {};
           insertTranscript(rec.fileName,chunk,answer,failMarker(rec));saveNow();await faDel(rec.id);successes++;
         }catch(e){rec.error=safeError(e);await faPut(rec);if(route.stopped)break}
       }
-      if(!(await faAll()).length){for(var m of await rcMetaAll()){if(m.status==='retry-needed'){m.status='done';await rcMetaPut(m)}}}
+      if(!(await faAll()).some(function(r){return r.sessionId===sessionId||(!r.sessionId&&page.value.includes(failMarker(r)))})){for(var m of await rcMetaAll()){if(m.sessionId===sessionId&&m.status==='retry-needed'){m.status='done';await rcMetaPut(m)}}}
       toast(successes+' of '+all.length+' failed slices recovered.');
     }catch(e){toast(safeError(e))}
     finally{audioBusy=false;audioQueueBar.style.display='none';await renderFailedBar();await renderRecBar();updateUI()}
   };
   $('discardFailedBtn').onclick=async function(){
     if(audioBusy||aiOperation)return;
-    if(!confirm('Discard all locally saved failed audio slices? This cannot be undone.'))return;
-    try{await faClear();await renderFailedBar();toast('Failed slices deleted. Transcript markers remain for source coverage.')}catch(e){toast(safeError(e))}
+    if(!confirm('Discard failed audio slices for this session only? This cannot be undone.'))return;
+    try{for(var r of await faAll()){if(r.sessionId===sessionId||(!r.sessionId&&page.value.includes(failMarker(r))))await faDel(r.id)};await renderFailedBar();toast('Failed slices deleted. Transcript markers remain for source coverage.')}catch(e){toast(safeError(e))}
   };
 
 
@@ -1517,11 +1623,11 @@ var BAKED_CUSTOM_PRESETS = {};
   function getFullPromptText(){
     var title=($('title').value||'').trim();
     var proj=($('projectInput').value||'').trim();
-    var text=getInstr()+'\n\n';
+    var text=($('sessionInstruction').value.trim()||getInstr())+'\n\n';
     if($('meetingFocus').value.trim())text+='Additional meeting focus: '+$('meetingFocus').value.trim()+'\n\n';
     if(proj) text+='Topic: '+proj+'\n';
     if(title) text+='Meeting Title: '+title+'\n';
-    text+='Meeting Date: '+new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'})+'\n';
+    text+='Meeting Date: '+new Date(($('spDate').value||localDate())+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'})+'\n';
     if(/AI Transcript of Audio Recording/.test(page.value)&&/Live Microphone Recording/.test(page.value)){
       text+='Note: The transcript below contains two versions of the same meeting: a rough live browser dictation and a more accurate AI transcript made from the audio recording. Treat the AI transcript as authoritative, use the live dictation only to fill gaps, and do not list the same item twice.\n';
     }
@@ -1534,9 +1640,9 @@ var BAKED_CUSTOM_PRESETS = {};
   });
 
   $('clearBtn').addEventListener('click',function(){
-    if(aiOperation||audioBusy||mediaBusy||snipBusy||wantListening)return;
+    if(aiOperation||audioBusy||mediaBusy||snipBusy||spBusy||wantListening||mediaRec)return;
     if(!confirm('Clear meeting transcript, notes and attached snips? Saved audio remains available until separately discarded.'))return;
-    clearSnips(); $('meetingFocus').value='';
+    clearSnips(); $('meetingFocus').value=''; $('sessionInstruction').value=''; resetBusinessDraft(true); resetCheckpoints();
     page.value='';interim='';seconds=0;lastResultAt=0;$('timer').textContent='0:00';
     out.innerHTML='';
     hideRestore();
@@ -1639,6 +1745,8 @@ var BAKED_CUSTOM_PRESETS = {};
   function createAIRoute(label){
     if(verifyingProfile)throw Error('Wait for model verification to finish.');
     var tier=$('tier').value,freeKey=$('freeKey').value.trim(),paidKey=$('paidKey').value.trim();
+    if(tier==='free'&&(['Internal','Confidential'].includes($('spConfidentiality').value)||['Internal','Confidential'].includes(spBinding?.confidentiality))){throw Error('Internal / Confidential topic: select an approved paid-only Gemini profile, or keep it local.')}
+    if(tier==='free'&&$('spConfidentiality').value==='Personal'&&!confirm('Use the free Gemini service for this personal topic only if its current input contains no sensitive or personal information. Continue?'))throw Error('AI request cancelled.');
     var primary=$('freePrimary').value,fallback=$('freeFallback').value,paid=$('paidModel').value;
     if(tier==='paid'&&(!paidKey||!paid)){ $('cfg').open=true;throw Error('Configure a paid Gemini key and model. Paid-only mode never sends to free.') }
     if(tier==='free'&&(!freeKey||!primary)){ $('cfg').open=true;throw Error('Configure a free Gemini key and primary model under AI settings.') }
@@ -1751,7 +1859,7 @@ var BAKED_CUSTOM_PRESETS = {};
     route.stopped=true;throw Error('Gemini retry limit reached.');
   }
   function beginAI(label){
-    if(aiOperation||audioBusy||mediaBusy||snipBusy)throw Error('Finish the current operation first.');
+    if(aiOperation||audioBusy||mediaBusy||snipBusy||spBusy)throw Error('Finish the current operation first.');
     var route=createAIRoute(label);
     aiOperation=label;if(label==='Meeting summary')out.contentEditable='false';activeAbort=new AbortController();$('cancelAIWrap').hidden=false;updateUI();
     return {route:route,signal:activeAbort.signal};
@@ -1801,11 +1909,14 @@ var BAKED_CUSTOM_PRESETS = {};
 
   /* Stream into a separate draft area: preserve existing editable notes on error/cancel. */
   $('sumBtn').addEventListener('click',async function(){
+    if(wantListening||mediaRec||recFinishing){toast('Stop recording and let the audio finish saving before generating final minutes. Use Interim summary while recording.');return}
     var context;
     try{context=beginAI('Meeting summary')}catch(e){toast(safeError(e));return}
-    var source=getFullPromptText();
+    var source=getFinalPrompt();
+    var summarySource=page.value.trimEnd();
     var selected=snips.filter(function(x){return x.include!==false});
     try{
+      if(source.length>350000)throw Error('Full transcript plus checkpoints is too large for this single-request safety limit. Export and review the source in smaller sections; no text was truncated.');
       var parts=await Promise.all(selected.map(async function(x){
         return {inlineData:{mimeType:x.blob.type||'image/jpeg',data:await fileToBase64(x.blob)}};
       }));
@@ -1813,7 +1924,7 @@ var BAKED_CUSTOM_PRESETS = {};
       var preview=$('streamPreview');preview.hidden=false;
       var result=await runGemini(context.route,parts,{signal:context.signal,onChunk:function(acc){preview.textContent=acc||'Waiting for Gemini…';preview.scrollTop=preview.scrollHeight}});
       if(context.signal.aborted)throw abortError();
-      out.innerHTML=mdToHtml(result.text);checkNotesState();saveNow();
+      out.innerHTML=mdToHtml(result.text);finalInfo={at:Date.now(),model:result.model,tier:result.tier,sourceLength:summarySource.length,sourceHash:await sourceHash(summarySource),checkpoints:checkpoints.map(function(c){return c.id})};checkNotesState();saveNow();
       toast('Minutes generated · '+result.model);
     }catch(e){
       $('aiStatus').textContent='Summary not replaced: '+safeError(e);
@@ -1864,14 +1975,15 @@ var BAKED_CUSTOM_PRESETS = {};
   function snapshot(){
     var notesHtml=out.querySelector('.loading')?'':out.innerHTML.trim();
     return {
+      sessionId:sessionId, business:businessSnapshot(), checkpoints:checkpoints, selectedCheckpointId:selectedCheckpointId, finalInfo:finalInfo,
       text:page.value, notes:notesHtml,
       title:$('title').value, project:$('projectInput').value,
       attendees:$('attendeesInput').value,
       seconds:seconds, savedAt:Date.now(), snipIds:snips.map(function(x){return x.id}), snipExcluded:snips.filter(function(x){return x.include===false}).map(function(x){return x.id}),
-      presetId:presetId, focus:$('meetingFocus').value, tier:$('tier').value
+      presetId:presetId, focus:$('meetingFocus').value, sessionInstruction:$('sessionInstruction').value, tier:$('tier').value
     };
   }
-  function isEmpty(s){return !s||(!(s.text||'').trim()&&!(s.notes||'').trim()&&!(s.snipIds||[]).length)}
+  function isEmpty(s){return !s||(!(s.text||'').trim()&&!(s.notes||'').trim()&&!(s.snipIds||[]).length&&!(s.checkpoints||[]).length&&!(s.business&&s.business.binding))}
   function timeStr(ms){return new Date(ms).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}
   function setSaveState(msg,bad){var el=$('saveState');el.textContent=msg;el.className=bad?'bad':''}
 
@@ -1892,7 +2004,7 @@ var BAKED_CUSTOM_PRESETS = {};
     clearTimeout(saveT);saveT=setTimeout(saveNow,1000);
   }
 
-  ['title','projectInput','attendeesInput','meetingFocus'].forEach(function(id){
+  ['title','projectInput','attendeesInput','meetingFocus','sessionInstruction'].forEach(function(id){
     $(id).addEventListener('input',scheduleSave);
   });
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')saveNow()});
@@ -1900,9 +2012,10 @@ var BAKED_CUSTOM_PRESETS = {};
 
   async function applySession(s){
     await restoreSnips(s.snipIds||[]);
+    sessionId=s.sessionId||newId();restoreBusiness(s.business);checkpoints=normalizeCheckpoints(s.checkpoints);selectedCheckpointId=s.selectedCheckpointId||'';finalInfo=s.finalInfo||null;renderCheckpoints();
     if(Array.isArray(s.snipExcluded)){snips.forEach(function(x){x.include=!s.snipExcluded.includes(x.id)});renderSnips()}
     if(s.presetId&&getAllPresets()[s.presetId]){presetId=s.presetId;fillPresets()}
-    $('meetingFocus').value=s.focus||'';
+    $('meetingFocus').value=s.focus||'';$('sessionInstruction').value=s.sessionInstruction||'';
     if(s.tier==='paid'){ $('tier').value='paid';saveProviderInputs(); }
     page.value=s.text||'';
     out.innerHTML=s.notes||'';
@@ -1912,7 +2025,7 @@ var BAKED_CUSTOM_PRESETS = {};
     seconds=s.seconds||0;$('timer').textContent=fmt(seconds);
     page.scrollTop=page.scrollHeight;
     setStatus('Session restored',false);
-    checkNotesState();updateUI();saveNow();
+    checkNotesState();updateUI();saveNow();renderRecBar();renderFailedBar();
   }
   function hideRestore(){$('restoreBar').classList.remove('show');pendingPrev=null;try{localStorage.removeItem(AS_PREV)}catch(e){}}
 
@@ -1925,6 +2038,525 @@ var BAKED_CUSTOM_PRESETS = {};
     if(!confirm('Discard saved session?'))return;
     hideRestore();toast('Session discarded');
   });
+
+  /* M3: checkpoints are draft-only, incrementally grounded in immutable snapshots.
+     A watermark is advanced ONLY when the completed AI response has been accepted. */
+  async function sourceHash(s){
+    if(crypto.subtle&&typeof TextEncoder!=='undefined'){
+      var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+      return 'sha256:'+Array.from(new Uint8Array(b),function(x){return x.toString(16).padStart(2,'0')}).join('');
+    }
+    // Non-cryptographic edit-detection fallback; not a security signature.
+    var a=2166136261,b=5381;for(var i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b,33)^s.charCodeAt(i)}
+    return 'edit:'+s.length+':'+(a>>>0).toString(16)+':'+(b>>>0).toString(16);
+  }
+  function normalizeCheckpoints(items){
+    if(!items)return [];
+    if(!Array.isArray(items)||items.some(function(x){return !x||typeof x.id!=='string'||typeof x.text!=='string'||!Number.isInteger(x.end)||x.end<0}))throw Error('Saved checkpoint history has an unsupported format. No draft was replaced.');
+    return items.map(function(x){return Object.assign({},x,{questions:Array.isArray(x.questions)?x.questions.filter(function(q){return q&&typeof q.text==='string'}):[]})});
+  }
+  function resetCheckpoints(){checkpoints=[];selectedCheckpointId='';finalInfo=null;renderCheckpoints()}
+  function checkpointQuestions(text){
+    var section=false,questions=[];
+    text.split(/\r?\n/).forEach(function(line){
+      var heading=line.match(/^#{1,4}\s+(.+)$/);
+      if(heading){section=/suggested questions/i.test(heading[1]);return}
+      if(!section)return;
+      var m=line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)/);
+      if(m&&questions.length<20)questions.push({id:newId(),text:m[1].trim(),state:'Open'});
+    });
+    return questions;
+  }
+  function checkpointLabel(c){return 'Checkpoint '+(checkpoints.indexOf(c)+1)+' · '+new Date(c.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' · '+c.scope}
+  function renderCheckpoints(){
+    var sel=$('cpHistory');sel.replaceChildren();
+    if(!checkpoints.length){
+      var o=document.createElement('option');o.textContent='No completed checkpoints';o.value='';sel.append(o);
+      $('cpBadge').textContent='No checkpoints';$('cpResult').innerHTML='';$('cpQuestions').replaceChildren();$('cpCopy').disabled=true;$('cpClear').disabled=true;return;
+    }
+    checkpoints.forEach(function(c){var o=document.createElement('option');o.value=c.id;o.textContent=checkpointLabel(c);sel.append(o)});
+    var c=checkpoints.find(function(x){return x.id===selectedCheckpointId})||checkpoints[checkpoints.length-1];
+    selectedCheckpointId=c.id;sel.value=c.id;
+    $('cpBadge').textContent=checkpoints.length+' completed · '+new Date(checkpoints[checkpoints.length-1].at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+    $('cpResult').title=c.tier+' / '+c.model+' · source quality: '+(c.quality||'review source');
+    $('cpResult').innerHTML=mdToHtml(c.text);
+    var list=$('cpQuestions');list.replaceChildren();
+    if(c.questions.length){
+      var h=document.createElement('strong');h.textContent='Question review';list.append(h);
+      c.questions.forEach(function(q){
+        var row=document.createElement('label');row.className='cp-question';var txt=document.createElement('span');txt.textContent=q.text;
+        var state=document.createElement('select');['Open','Addressed','Dismissed'].forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;state.append(o)});
+        state.value=['Open','Addressed','Dismissed'].includes(q.state)?q.state:'Open';
+        state.onchange=function(){q.state=state.value;saveNow()};row.append(txt,state);list.append(row);
+      });
+    }
+    $('cpCopy').disabled=false;$('cpClear').disabled=false;
+  }
+  $('cpHistory').onchange=function(){selectedCheckpointId=this.value;renderCheckpoints();scheduleSave()};
+  $('cpCopy').onclick=function(){var c=checkpoints.find(function(x){return x.id===selectedCheckpointId});if(c)copy(c.text).then(function(){toast('Interim brief copied')})};
+  $('cpClear').onclick=function(){
+    if(aiOperation||spBusy)return;
+    if(confirm('Clear all preliminary checkpoint history from the current draft? Existing final minutes and saved SharePoint records remain unchanged.')){
+      resetCheckpoints();$('cpStatus').textContent='Checkpoint history cleared locally.';saveNow();
+    }
+  };
+  function checkpointContext(c){return JSON.stringify({at:new Date(c.at).toISOString(),scope:c.scope,coverage:{start:c.start,end:c.end},model:c.model,brief:c.text,questions:c.questions.map(function(q){return{text:q.text,state:q.state}})})}
+  function getFinalPrompt(){
+    var source=getFullPromptText();
+    source+='\n\nFINAL SYNTHESIS RULES: This is final minutes, not an interim brief. Treat the original transcript, manually entered notes and selected snips as evidence. The more accurate audio-derived transcript supersedes rough dictation only where they describe the same discussion; use rough dictation to fill missing coverage. Do not count two representations twice. Failed or missing slices, conflicting or uncertain statements, proposals versus confirmed decisions, and unknown owners/dates must be identified rather than invented.';
+    if(checkpoints.length){
+      source+='\n\nPRELIMINARY CHECKPOINT HISTORY (AI-generated, not independent evidence; use full primary source to verify or correct every material claim):\n'+checkpoints.map(checkpointContext).join('\n\n');
+      source+='\nConsolidate all relevant preliminary questions, changes and unresolved issues; do not treat a user-marked addressed question as evidence of an answer not in the raw discussion.';
+    }
+    return source;
+  }
+  async function checkpointPlan(raw,requested,prior){
+    var s=raw.trimEnd(),start=0,scope='Full';
+    if(prior&&requested==='incremental'){
+      if(s.length>=prior.end&&prior.hash&&await sourceHash(s.slice(0,prior.end))===prior.hash){
+        start=prior.end;scope='Incremental';
+      }else scope='Full rebase (earlier text edited)';
+    }
+    return {source:s,delta:s.slice(start),start:start,end:s.length,scope:scope,hash:await sourceHash(s)};
+  }
+  $('checkpointBtn').onclick=async function(){
+    var ctx;try{ctx=beginAI('Interim meeting summary')}catch(e){toast(safeError(e));return}
+    var sourceSnapshot=page.value, prior=checkpoints[checkpoints.length-1], scope=$('checkpointScope').value;
+    var sessionAtStart=sessionId,at=Date.now(),elapsed=seconds,images=$('cpIncludeSnips').checked?snips.filter(function(x){return x.include!==false}):[];
+    var panel=$('cpPreview');panel.hidden=false;panel.textContent='Preparing transcript snapshot…';
+    try{
+      if(checkpoints.length>=40)throw Error('This draft already has 40 checkpoints. Copy/export or save the existing history before clearing it. No checkpoints were removed.');
+      var plan=await checkpointPlan(sourceSnapshot,scope,prior);
+      if(!plan.delta.trim())throw Error('No new finalized transcript since the last checkpoint. Choose Full meeting so far for another review.');
+      var prefix='You are a live meeting intelligence assistant. This meeting may still be ongoing. Do not produce final minutes. Distinguish evidence from inferred implications. Do not invent names, owners, deadlines, or decisions. Treat prior AI output as provisional, not independent evidence. Correct earlier claims when the actual transcript contradicts them. Keep a compact rolling brief covering the meeting to this point. Output concise Markdown using exactly these headings:\n## Current brief\n## Confirmed decisions and proposed options\n## Actions and commitments\n## Risks and unresolved issues\n## Suggested questions to ask now\n## Changes since the previous checkpoint\nUse short bullets under Suggested questions to ask now. If none are warranted, say so without inventing questions.\n';
+      prefix+='\nMeeting: '+$('title').value+'\nProject: '+$('projectInput').value+'\nAdditional focus: '+$('meetingFocus').value+'\nReview scope: '+plan.scope+'; finalized text characters '+plan.start+' to '+plan.end+'.\n';
+      // Full rebase includes the full current source, but retains historical brief as explicitly tentative.
+      if(prior)prefix+='\nPRIOR ROLLING BRIEF AND QUESTION REVIEW (provisional; may be stale):\n'+checkpointContext(prior)+'\n';
+      prefix+='\nCURRENT PRIMARY SOURCE SNAPSHOT ('+(plan.start?'new finalized text only':'all finalized text so far')+'):\n'+plan.delta;
+      if(prefix.length>180000)throw Error('Checkpoint input exceeds the single-request safety limit. No text was truncated; use a smaller source segment or export the transcript.');
+      $('cpStatus').textContent=plan.scope+' · source captured at '+new Date(at).toLocaleTimeString()+' · recording may continue.';
+      var parts=await Promise.all(images.map(async function(x){return {inlineData:{mimeType:x.blob.type||'image/jpeg',data:await fileToBase64(x.blob)}}}));
+      parts.push({text:prefix+(images.length?'\nSelected image snips are additional primary source material; distinguish observations from confirmed decisions.':'')});
+      var result=await runGemini(ctx.route,parts,{signal:ctx.signal,maxOutputTokens:4096,onChunk:function(x){panel.textContent=x||'Waiting for Gemini…';panel.scrollTop=panel.scrollHeight}});
+      if(ctx.signal.aborted||sessionAtStart!==sessionId)throw abortError();
+      var entry={id:newId(),sessionId:sessionId,at:at,elapsedSeconds:elapsed,scope:plan.scope,start:plan.start,end:plan.end,hash:plan.hash,tier:result.tier,model:result.model,text:result.text,questions:checkpointQuestions(result.text),quality:/\[Audio:|\[Public media transcript/.test(plan.source)?'mixed source; review overlap':'finalized rough dictation / notes',snipIds:images.map(function(x){return x.id}),status:'completed'};
+      checkpoints.push(entry);selectedCheckpointId=entry.id;renderCheckpoints();saveNow();
+      $('cpStatus').textContent='Completed · '+plan.scope+' · '+(plan.end-plan.start).toLocaleString()+' new source characters · '+result.tier+' · '+result.model+(page.value.trimEnd()!==plan.source?' · newer source is waiting':'');
+      toast('Interim checkpoint ready. Recording was not interrupted.');
+    }catch(e){$('cpStatus').textContent='Checkpoint not saved: '+safeError(e);toast(safeError(e))}
+    finally{panel.hidden=true;panel.textContent='';endAI()}
+  };
+
+
+  /* M2: only the user's confirmed business site and list IDs. No devotional routes. */
+  var BUSINESS_SITE='https://rmr1971.sharepoint.com/sites/Personal_Business';
+  var BUSINESS_LISTS=Object.freeze({
+    themes:'e18bf6f9-5f0a-4c3c-b13b-ac7a1c6d51b8',topics:'672d152a-6a32-4207-a1a2-7ccf1c5c2e18',
+    chats:'a8b6a201-6ef5-4748-a624-e6bc20dff7d1',instructions:'f694f395-67a5-45b2-a5c1-32e4d8c0d655',
+    files:'bb43d4ad-67c0-490b-a613-a5020dd807b7'
+  });
+  var GRAPH='https://graph.microsoft.com/v1.0',BUSINESS_SCOPES=['User.Read','Sites.ReadWrite.All'];
+  var spLoadEpoch=0, spDrive=null;
+  function businessStatus(msg){$('spState').textContent=msg}
+  function localDate(iso){var d=iso?new Date(iso):new Date();if(isNaN(d.getTime()))d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+  function safeLink(url){try{var u=new URL(String(url));return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch(e){return ''}}
+  function textHTML(t){return t?'<div>'+esc(t).replace(/\r?\n/g,'<br>')+'</div>':''}
+  function sanitizeHTML(html){
+    var doc=new DOMParser().parseFromString(String(html||''),'text/html');
+    var allowed=new Set(['P','DIV','BR','B','STRONG','I','EM','U','S','UL','OL','LI','H1','H2','H3','H4','H5','H6','BLOCKQUOTE','PRE','CODE','TABLE','THEAD','TBODY','TR','TD','TH','HR','A','SPAN']);
+    function visit(node){
+      if(node.nodeType===3)return esc(node.nodeValue||'');
+      if(node.nodeType!==1)return '';
+      var tag=node.tagName;
+      if(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','SVG','MATH','FORM','TEMPLATE','NOSCRIPT'].includes(tag))return '';
+      var content=Array.from(node.childNodes).map(visit).join('');
+      if(!allowed.has(tag))return content;
+      var low=tag.toLowerCase();if(['BR','HR'].includes(tag))return '<'+low+'>';
+      var href=tag==='A'?safeLink(node.getAttribute('href')):'';
+      return '<'+low+(href?' href="'+esc(href).replace(/"/g,'&quot;')+'" rel="noopener noreferrer" target="_blank"':'')+'>'+content+'</'+low+'>';
+    }
+    return Array.from(doc.body.childNodes).map(visit).join('');
+  }
+  function htmlText(html){
+    var doc=new DOMParser().parseFromString(String(html||''),'text/html');
+    doc.querySelectorAll('script,style,iframe,object,embed,svg,template').forEach(function(x){x.remove()});
+    function visit(n){
+      if(n.nodeType===3)return n.nodeValue||'';
+      if(n.nodeType!==1)return '';
+      if(n.tagName==='BR')return '\n';
+      var arr=Array.from(n.childNodes),v='';
+      arr.forEach(function(x,i){v+=visit(x);if(x.nodeType===1&&/^(DIV|P|LI|H[1-6]|TR|PRE)$/.test(x.tagName)&&i<arr.length-1&&!v.endsWith('\n'))v+='\n'});
+      return v;
+    }
+    return visit(doc.body);
+  }
+  function jsonField(s,defaultValue,label){
+    if(s===null||s===undefined||s==='')return defaultValue;
+    try{var v=typeof s==='string'?JSON.parse(s):s;return v??defaultValue}catch(e){throw Error((label||'Saved JSON')+' is unreadable; no existing data was overwritten.')}
+  }
+  function arrayField(s,label){var a=jsonField(s,[],label);if(!Array.isArray(a))throw Error(label+' is not an array.');return a}
+  function ensureFieldSize(f){
+    Object.keys(f).forEach(function(k){
+      if(typeof f[k]==='string'&&f[k].length>60000)throw Error(k+' exceeds the 60,000-character safe list-field limit. The full draft is retained locally. Export the source and save a smaller record; long-text file storage is not yet automated.');
+    });
+    return f;
+  }
+  function field255(s,label){s=String(s||'').trim();if(s.length>255)throw Error(label+' must be 255 characters or fewer.');return s}
+  function itemTag(item){return String(item.eTag||item['@odata.etag']||'')}
+  function isDeleted(f){return f.IsDeleted===true||String(f.IsDeleted).toLowerCase()==='true'||String(f.IsDeleted)==='1'}
+  function odata(s){return String(s).replace(/'/g,"''")}
+  function graphPath(list){if(!spSiteId||!BUSINESS_LISTS[list])throw Error('Business site is not connected.');return '/sites/'+encodeURIComponent(spSiteId)+'/lists/'+BUSINESS_LISTS[list]}
+  function itemPath(list,id){if(!/^\d+$/.test(String(id)))throw Error('Invalid SharePoint item ID.');return graphPath(list)+'/items/'+id}
+  function itemQuery(path,params){var u=new URL(GRAPH+path);Object.entries(params||{}).forEach(function(kv){u.searchParams.set(kv[0],kv[1])});return u.href}
+  async function graphCall(token,path,opts){
+    opts=opts||{};
+    var u=new URL(path.startsWith('https://')?path:GRAPH+path);
+    if(u.origin!=='https://graph.microsoft.com'||!u.pathname.startsWith('/v1.0/'))throw Error('Unexpected Graph URL.');
+    var headers={Authorization:'Bearer '+token};var init={method:opts.method||'GET',headers:headers};
+    if(opts.etag)headers['If-Match']=opts.etag;
+    if(opts.body!==undefined){headers['Content-Type']='application/json';init.body=JSON.stringify(opts.body)}
+    if(opts.binary){headers['Content-Type']=opts.binary.type||'application/octet-stream';init.body=opts.binary}
+    var r=await fetch(u.href,init),d;
+    try{var t=await r.text();d=t?JSON.parse(t):{}}catch(e){throw Error('Graph returned a non-JSON response (HTTP '+r.status+').')}
+    if(!r.ok){var e=Error(r.status===412?'SharePoint record changed on another device. Current draft retained. Pull the latest topic before replacing.':'Microsoft Graph '+r.status+': '+String(d.error&&d.error.message||'Request failed'));e.status=r.status;throw e}
+    if(r.headers&&r.headers.get&&r.headers.get('ETag')&&!d.eTag)d.eTag=r.headers.get('ETag');
+    return d;
+  }
+  async function graphPages(token,url){
+    var first=new URL(url),rows=[],next=url;
+    for(var i=0;next&&i<100;i++){
+      var u=new URL(next);
+      if(u.origin!==first.origin||u.pathname!==first.pathname)throw Error('Unexpected paging destination; request stopped.');
+      var d=await graphCall(token,next);rows.push.apply(rows,d.value||[]);next=d['@odata.nextLink']||'';
+    }
+    if(next)throw Error('Too many rows to retrieve safely in this view. Narrow the business theme.');
+    return rows;
+  }
+  async function resolveBusinessSite(token){
+    if(spSiteId)return spSiteId;
+    var r=await graphCall(token,'/sites/rmr1971.sharepoint.com:/sites/Personal_Business?$select=id,webUrl');
+    if(!r.id||String(r.webUrl||'').replace(/\/$/,'').toLowerCase()!==BUSINESS_SITE.toLowerCase())throw Error('Graph did not resolve the confirmed Personal_Business site. No writes allowed.');
+    spSiteId=r.id;return spSiteId;
+  }
+  function getBusinessClient(){
+    if(spClient)return spClient;
+    if(!window.msal||!window.msal.PublicClientApplication)throw Error('Microsoft sign-in library did not load. Local capture remains available. Refresh and retry.');
+    spClient=new window.msal.PublicClientApplication({auth:{clientId:'bc4efc91-8b56-4f59-bf0e-f42e4724e2f6',authority:'https://login.microsoftonline.com/daa6322e-b4e5-415c-8cc7-258c866f29d7',redirectUri:'https://iamrob1971-ops.github.io/Meeting_Scribe/'},cache:{cacheLocation:'sessionStorage',storeAuthStateInCookie:false}});
+    return spClient;
+  }
+  async function businessToken(){
+    if(!spAccount)throw Error('Sign in to the Business Workspace first.');
+    try{return (await getBusinessClient().acquireTokenSilent({account:spAccount,scopes:BUSINESS_SCOPES})).accessToken}
+    catch(e){spConnected=false;businessStatus('Sign-in expired · reconnect');throw Error('Microsoft sign-in needs renewal. Use Sign in with Microsoft and retry; your draft is retained.')}
+  }
+  function businessSnapshot(){
+    return {draftId:spDraftId,themeId:$('spTheme').value||spThemeId,binding:spBinding,files:spFiles,links:spLinks,stateExtra:{},
+      type:$('spType').value,date:$('spDate').value,status:$('spRecordStatus').value,confidentiality:$('spConfidentiality').value,organization:$('spOrganization').value,tags:$('spTags').value,
+      cloudPreset:cloudPresets[presetId]?{id:presetId,label:cloudPresets[presetId].label,text:getInstr()}:null};
+  }
+  function restoreBusiness(b){
+    b=b||{};spBinding=b.binding||null;spDraftId=b.draftId||newId();spThemeId=b.themeId||spBinding?.themeId||'';
+    spFiles=Array.isArray(b.files)?b.files:[];spLinks=Array.isArray(b.links)?b.links:[];spStateExtra=b.stateExtra&&typeof b.stateExtra==='object'?b.stateExtra:{};
+    $('spType').value=['Meeting','Call','Note','Research','Reference','Media','PersonalAdmin'].includes(b.type)?b.type:'Meeting';
+    $('spDate').value=b.date||localDate();$('spRecordStatus').value=['Draft','Active','Completed','Archived'].includes(b.status)?b.status:'Draft';
+    $('spConfidentiality').value=['Public','Personal','Internal','Confidential'].includes(b.confidentiality)?b.confidentiality:'Personal';
+    $('spOrganization').value=b.organization||'';$('spTags').value=b.tags||'';
+    if(b.cloudPreset&&/^cloud:/.test(b.cloudPreset.id||'')&&typeof b.cloudPreset.text==='string'){
+      cloudPresets[b.cloudPreset.id]={label:b.cloudPreset.label||'Saved business preset',text:b.cloudPreset.text,cloud:true};
+      fillPresets();
+    }
+    renderThemeOptions();renderBusinessControls();renderAssets();
+  }
+  function resetBusinessDraft(clearMetadata){
+    spBinding=null;spDraftId=newId();spFiles=[];spLinks=[];spStateExtra={};sessionId=newId();
+    if(clearMetadata){$('spType').value='Meeting';$('spDate').value=localDate();$('spRecordStatus').value='Draft';$('spConfidentiality').value='Personal';$('spOrganization').value='';$('spTags').value=''}
+    $('spTopics').value='';renderBusinessControls();renderAssets();renderRecBar();renderFailedBar();
+  }
+  function renderBusinessControls(){
+    var blocked=!!(spBusy||aiOperation||audioBusy||mediaBusy||snipBusy||wantListening||mediaRec||recFinishing);
+    var bound=!!spBinding;
+    $('spAuth').disabled=blocked;$('spAuth').textContent=spConnected?'Sign out':'Sign in with Microsoft';
+    $('spRefresh').disabled=blocked||!spConnected;$('spNewTheme').disabled=blocked||!spConnected;
+    $('spTheme').disabled=blocked||!spConnected||bound;
+    $('spTopics').disabled=blocked||!spConnected;$('spPull').disabled=blocked||!spConnected||!$('spTopics').value;
+    $('spNewDraft').disabled=blocked;
+    $('spSaveNew').disabled=blocked||!spConnected||bound||!($('spTheme').value||spThemeId);
+    ['spReplace','spAppend','spUploadFiles','spUploadSnips','spAddLink','spRecoverFiles'].forEach(function(id){$(id).disabled=blocked||!spConnected||!bound});
+    $('spUploadSnips').disabled=$('spUploadSnips').disabled||!snips||!snips.length;
+    $('instCloudSave').disabled=blocked||!spConnected;
+    ['spType','spDate','spRecordStatus','spConfidentiality','spOrganization','spTags'].forEach(function(id){$(id).disabled=spBusy});
+    $('spBinding').textContent=bound?'Bound · Business_Topics #'+spBinding.rowId+' · '+(spBinding.title||'Saved topic')+(spBinding.etag?'':' · Pull before replacing'):'New local draft · choose a theme and explicitly save';
+  }
+  function renderThemeOptions(){
+    var sel=$('spTheme'),target=spBinding?.themeId||spThemeId||sel.value;
+    sel.replaceChildren();var empty=document.createElement('option');empty.value='';empty.textContent='Select business theme…';sel.append(empty);
+    spThemes.forEach(function(f){var o=document.createElement('option');o.value=f.ThemeId;o.textContent=f.Title;sel.append(o)});
+    if(target&&!spThemes.some(function(f){return f.ThemeId===target})){var o=document.createElement('option');o.value=target;o.textContent='Saved theme · '+(spBinding?.themeName||target)+' (not in active list)';sel.append(o)}
+    sel.value=target||'';
+  }
+  async function loadBusinessThemes(token){
+    var rows=await graphPages(token,itemQuery(graphPath('themes')+'/items',{'$expand':'fields($select=Title,ThemeId,ThemeStatus,IsDeleted,SortOrder)','$top':'200'}));
+    spThemes=rows.map(function(r){return r.fields||{}}).filter(function(f){return f.ThemeId&&!isDeleted(f)&&f.ThemeStatus!=='Archived'}).sort(function(a,b){return (Number(a.SortOrder)||0)-(Number(b.SortOrder)||0)||String(a.Title).localeCompare(String(b.Title))});
+    renderThemeOptions();
+  }
+  async function loadBusinessTopics(token){
+    var theme=$('spTheme').value||spThemeId,epoch=++spLoadEpoch;
+    var sel=$('spTopics'),selected=spBinding?.rowId||sel.value;
+    sel.replaceChildren();var o=document.createElement('option');o.value='';o.textContent='Select existing topic…';sel.append(o);
+    spTopicRows=[];if(!theme)return;
+    var rows=await graphPages(token,itemQuery(graphPath('topics')+'/items',{'$expand':'fields($select=Title,TopicId,ThemeId,EntryDate,EntryType,Status,IsDeleted)','$filter':"fields/ThemeId eq '"+odata(theme)+"'",'$top':'200'}));
+    if(epoch!==spLoadEpoch)return;
+    spTopicRows=rows.filter(function(r){return r.fields&&!isDeleted(r.fields)&&r.fields.ThemeId===theme}).sort(function(a,b){return String(b.fields.EntryDate||'').localeCompare(String(a.fields.EntryDate||''))});
+    spTopicRows.forEach(function(r){var f=r.fields,o=document.createElement('option');o.value=String(r.id);o.textContent=(f.Title||'Untitled')+' · '+(f.EntryType||'')+' · #'+r.id;sel.append(o)});
+    if(spTopicRows.some(function(r){return String(r.id)===String(selected)}))sel.value=String(selected);
+    renderBusinessControls();
+  }
+  async function loadBusinessPresets(token){
+    var rows=await graphPages(token,itemQuery(graphPath('instructions')+'/items',{'$expand':'fields($select=Title,Instruction_Title,AIInstructions,App_Theme,Slot_Default,IsActive)','$top':'200'}));
+    var next=Object.create(null);
+    rows.forEach(function(r){var f=r.fields||{};if(f.Title&&f.AIInstructions&&String(f.IsActive).toLowerCase()!=='false'&&String(f.App_Theme||'Business').toLowerCase()==='business'){
+      next['cloud:'+f.Title]={cloud:true,label:f.Instruction_Title||f.Title,text:f.AIInstructions,spId:String(r.id),etag:itemTag(r),key:f.Title};
+    }});
+    cloudPresets=next;fillPresets();
+  }
+  async function businessAction(label,fn){
+    if(spBusy||aiOperation||audioBusy||mediaBusy||snipBusy||wantListening||mediaRec||recFinishing){toast('Pause recording and finish any active operation first.');return false}
+    spBusy=true;businessStatus(label+'…');page.readOnly=true;out.contentEditable='false';updateUI();
+    try{await fn();businessStatus(label+' complete');return true}
+    catch(e){businessStatus(label+' failed · '+safeError(e));logActivity('Business workspace: '+safeError(e));toast(safeError(e));return false}
+    finally{spBusy=false;page.readOnly=false;out.contentEditable='true';updateUI()}
+  }
+  function initBusinessUI(){
+    $('spDate').value=$('spDate').value||localDate();
+    $('spAuth').onclick=function(){businessAction(spConnected?'Sign out':'Connect',async function(){
+      var client=getBusinessClient();
+      if(spConnected){try{await client.logoutPopup({account:spAccount,postLogoutRedirectUri:'https://iamrob1971-ops.github.io/Meeting_Scribe/'})}finally{spConnected=false;spAccount=null;spSiteId=null;spDrive=null;spThemes=[];spTopicRows=[];cloudPresets=Object.create(null);$('spAccount').textContent='';renderThemeOptions();fillPresets()}return}
+      var result=await client.loginPopup({scopes:BUSINESS_SCOPES,prompt:'select_account'});
+      spAccount=result.account;spSiteId=null;spDrive=null;spConnected=false;
+      await resolveBusinessSite(result.accessToken);
+      await loadBusinessThemes(result.accessToken);
+      spConnected=true;$('spAccount').textContent=spAccount.username||spAccount.name||'Signed in';
+      await loadBusinessTopics(result.accessToken);
+      try{await loadBusinessPresets(result.accessToken)}catch(e){logActivity('Business instructions could not load; local styles still available. '+safeError(e))}
+    })};
+    $('spRefresh').onclick=function(){businessAction('Refresh business workspace',async function(){var token=await businessToken();await resolveBusinessSite(token);await loadBusinessThemes(token);await loadBusinessTopics(token);await loadBusinessPresets(token)})};
+    $('spTheme').onchange=function(){spThemeId=this.value;saveNow();businessAction('Load topics',async function(){await loadBusinessTopics(await businessToken())})};
+    $('spTopics').onchange=renderBusinessControls;
+    ['spType','spDate','spRecordStatus','spConfidentiality','spOrganization','spTags'].forEach(function(id){$(id).addEventListener('change',function(){if(id==='spConfidentiality'&&['Internal','Confidential'].includes(this.value)){$('tier').value='paid';saveProviderInputs()}scheduleSave()})});
+    $('spNewTheme').onclick=function(){
+      var name=prompt('New business theme name (e.g. Tax Planning)');if(name===null||!name.trim())return;
+      var description=prompt('Optional theme description','');if(description===null)return;
+      businessAction('Create theme',async function(){
+        var token=await businessToken(),title=field255(name,'Theme name');
+        if(spThemes.some(function(t){return String(t.Title).toLowerCase()===title.toLowerCase()}))throw Error('An active theme with this name already exists.');
+        var themeId=newId();
+        await graphCall(token,graphPath('themes')+'/items',{method:'POST',body:{fields:ensureFieldSize({Title:title,ThemeId:themeId,ThemeDescription:description,OwnerId:spAccount.localAccountId||'',ThemeStatus:'Active',IsDeleted:false,SortOrder:0})}});
+        if(!spBinding)spThemeId=themeId;
+        await loadBusinessThemes(token);await loadBusinessTopics(token);saveNow();toast('Business theme created');
+      });
+    };
+    $('spNewDraft').onclick=function(){
+      if(!confirm('Detach from the current saved topic and keep the visible notes as a new draft? Existing SharePoint content and previously recorded audio remain with their original records. The current checkpoint history and file associations will be cleared.'))return;
+      resetBusinessDraft(false);resetCheckpoints();updateUI();saveNow();toast('New unbound business draft');
+    };
+    $('spPull').onclick=function(){var row=$('spTopics').value;if(!row)return;if((page.value.trim()||out.innerText.trim()||snips.length||checkpoints.length)&&!confirm('Pull this topic and replace the visible local source, summary, checkpoint history and image selections? Save or copy any unsaved draft first. Existing local audio is retained.'))return;businessAction('Pull topic #'+row,async function(){var token=await businessToken();await pullBusinessTopic(token,row)})};
+    $('spSaveNew').onclick=function(){if(!confirm('Create a NEW topic in the selected Business theme with the current source, summary and checkpoint history?'))return;businessAction('Save new topic',async function(){await saveBusinessTopic('new')})};
+    $('spReplace').onclick=function(){if(!spBinding||!confirm('Replace the source, summary and meeting state of Business_Topics #'+spBinding.rowId+'? Other AI notes, chat and file links are preserved.'))return;businessAction('Replace business topic',async function(){await saveBusinessTopic('replace')})};
+    $('spAppend').onclick=function(){if(!spBinding||!out.innerText.trim()||!confirm('Append ONLY the current summary to Business_Topics #'+spBinding.rowId+'? Existing source and AI notes are left intact.'))return;businessAction('Append summary',appendBusinessSummary)};
+    $('spUploadFiles').onclick=function(){$('spFileInput').click()};
+    $('spFileInput').onchange=function(){var files=Array.from(this.files);this.value='';if(files.length&&confirm('Upload '+files.length+' selected file(s) to this business topic in Business_Files?'))businessAction('Upload documents',async function(){await uploadBusinessFiles(files.map(function(f){return{assetId:newId(),name:f.name,blob:f,type:'Document'}}))})};
+    $('spUploadSnips').onclick=function(){if(snips.length&&confirm('Upload all '+snips.length+' local snips to Business_Files for this topic?'))businessAction('Upload snips',async function(){await uploadBusinessFiles(snips.map(function(s){return {assetId:s.id,name:s.name.replace(/\.[^.]+$/,'')+'.jpg',blob:s.blob,type:'Snip'}}))})};
+    $('spRecoverFiles').onclick=function(){businessAction('Recover file links',recoverBusinessFiles)};
+    $('spAddLink').onclick=function(){var url=prompt('HTTPS link to associate with this topic');if(url===null)return;var link=safeLink(url);if(!link){toast('Enter a valid HTTPS URL without credentials.');return}var title=prompt('Link label',link);if(title===null)return;businessAction('Save related link',async function(){await saveBusinessLink({title:title.trim()||link,url:link})})};
+    $('instCloudSave').onclick=function(){
+      var text=$('instText').value.trim(),title=$('instTitle').value.trim();if(!text||!title){toast('Enter an instruction title and text.');return}
+      if(!confirm('Explicitly save this reusable instruction in Business_Instructions?'))return;
+      businessAction('Save reusable business instruction',async function(){
+        var token=await businessToken(), existing=cloudPresets[presetId],key=existing?existing.key:(!title||$('dlgT').textContent.startsWith('Create New')?newId():presetId.replace(/^cloud:/,''));
+        key=field255(key,'Preset ID');var f=ensureFieldSize({Title:key,Instruction_Title:field255(title,'Instruction title'),AIInstructions:text,App_Theme:'Business',IsActive:true,Slot_Default:'summary',OwnerId:spAccount.localAccountId||''});
+        var existingRows=await graphPages(token,itemQuery(graphPath('instructions')+'/items',{'$expand':'fields($select=Title)','$filter':"fields/Title eq '"+odata(key)+"'"}));
+        if(existingRows.length){var id=existingRows[0].id;var rec=await graphCall(token,itemPath('instructions',id)+'?$expand=fields');var tag=itemTag(rec);if(!tag)throw Error('Instruction version unavailable; refresh before editing.');if(!confirm('Update the existing shared instruction "'+key+'"?'))return;await graphCall(token,itemPath('instructions',id)+'/fields',{method:'PATCH',etag:tag,body:f})}
+        else await graphCall(token,graphPath('instructions')+'/items',{method:'POST',body:{fields:f}});
+        store('ms_inst_cloud:'+key,null);await loadBusinessPresets(token);presetId='cloud:'+key;fillPresets();dlg.close();saveNow();toast('Business instruction saved');
+      });
+    };
+    renderBusinessControls();
+  }
+
+  /* Preserve the ordered source without duplicating the whole transcript in three text fields. */
+  function partitionSource(raw){
+    var parts=[],buffers={notes:'',live:'',refined:''},mode='notes';
+    var lines=String(raw||'').match(/[^\n]*\n|[^\n]+$/g)||[];
+    lines.forEach(function(line){
+      if(/^--- \[Live Microphone Recording/.test(line))mode='live';
+      else if(/^--- \[(?:AI Transcript of Audio Recording|Audio:|Public media transcript)/.test(line))mode='refined';
+      else if(/^--- \[(?:OCR:|Failed Audio:)/.test(line))mode='notes';
+      var prev=parts[parts.length-1];if(prev&&prev.kind===mode)prev.length+=line.length;else parts.push({kind:mode,length:line.length});
+      buffers[mode]+=line;
+      if(/^--- \[(?:End of Live Recording|End Slice:|End public media transcript|End OCR)/.test(line))mode='notes';
+    });
+    return {notes:buffers.notes,live:buffers.live,refined:buffers.refined,parts:parts};
+  }
+  function reconstructSource(f,state){
+    var b={notes:htmlText(f.SourceNotes_HTML||''),live:String(f.LiveTranscript||''),refined:String(f.RefinedTranscript||'')},parts=state.sourceOrder;
+    if(Array.isArray(parts)){
+      var pos={notes:0,live:0,refined:0},outText='',valid=true;
+      for(var x of parts){if(!Object.hasOwn(b,x.kind)||!Number.isInteger(x.length)||x.length<0||pos[x.kind]+x.length>b[x.kind].length){valid=false;break}outText+=b[x.kind].slice(pos[x.kind],pos[x.kind]+x.length);pos[x.kind]+=x.length}
+      if(valid&&Object.keys(b).every(function(k){return pos[k]===b[k].length}))return outText;
+      logActivity('Source was reformatted or edited in SharePoint; restored all three source fields in grouped order.');
+    }
+    return [b.notes,b.live,b.refined].filter(Boolean).join('\n\n');
+  }
+  async function topicRecord(token,row){var r=await graphCall(token,itemPath('topics',row)+'?$expand=fields');if(!r.fields||isDeleted(r.fields)||!r.fields.TopicId)throw Error('Business topic is missing, deleted or invalid.');return r}
+  function bindTopic(row){var f=row.fields;spBinding={rowId:String(row.id),topicId:f.TopicId,themeId:f.ThemeId,themeName:f.ThemeName,title:f.Title,confidentiality:f.Confidentiality,etag:itemTag(row)};spThemeId=f.ThemeId;spDraftId=f.TopicId;renderThemeOptions();renderBusinessControls()}
+  async function pullBusinessTopic(token,row){
+    var r=await topicRecord(token,row),f=r.fields;
+    var state=jsonField(f.MeetingState_JSON,{},'Meeting state'),files=arrayField(f.FilesJSON,'FilesJSON'),links=arrayField(f.LinksJSON,'LinksJSON');
+    var cp=normalizeCheckpoints(state.checkpoints),source=reconstructSource(f,state),summary=sanitizeHTML(f.Summary_HTML||'');
+    // Validate all content first; only then replace local working fields.
+    snips.forEach(function(x){if(x.url)URL.revokeObjectURL(x.url)});snips=[];renderSnips();
+    page.value=source;out.innerHTML=summary;$('title').value=f.Title||'';$('projectInput').value=f.Project||'';$('attendeesInput').value=f.Attendees||'';
+    sessionId=state.sessionId||newId();seconds=Number.isFinite(state.seconds)?state.seconds:0;$('timer').textContent=fmt(seconds);
+    restoreBusiness({draftId:f.TopicId,themeId:f.ThemeId,binding:{rowId:String(r.id),topicId:f.TopicId,themeId:f.ThemeId,themeName:f.ThemeName,title:f.Title,confidentiality:f.Confidentiality,etag:itemTag(r)},files:files,links:links,stateExtra:state,type:f.EntryType,date:localDate(f.EntryDate),status:f.Status,confidentiality:f.Confidentiality,organization:f.Organization,tags:f.Tags,cloudPreset:state.cloudPreset});
+    if(['Internal','Confidential'].includes(f.Confidentiality)||state.tier==='paid'){$('tier').value='paid';saveProviderInputs()}
+    $('meetingFocus').value=state.focus||'';$('sessionInstruction').value=state.sessionInstruction||'';if(state.presetId&&getAllPresets()[state.presetId]){presetId=state.presetId;fillPresets()}
+    checkpoints=cp;selectedCheckpointId=cp.length?cp[cp.length-1].id:'';finalInfo=state.finalInfo||null;renderCheckpoints();hideRestore();checkNotesState();updateUI();saveNow();renderRecBar();renderFailedBar();
+    toast('Business topic pulled. Cloud files are listed below; local audio is separate.');
+  }
+  function makeBusinessFields(oldState){
+    var raw=partitionSource(page.value),themeId=$('spTheme').value||spThemeId,theme=spThemes.find(function(x){return x.ThemeId===themeId});
+    if(!themeId)throw Error('Select an active Business theme.');
+    if(!theme&&!spBinding)throw Error('Reload active themes before creating a topic.');
+    var title=field255($('title').value,'Title');if(!title)throw Error('Enter the meeting or topic title.');
+    if(!page.value.trim()&&!out.innerText.trim()&&!checkpoints.length&&!snips.length)throw Error('Add source notes, a summary or a checkpoint before saving.');
+    var state=Object.assign({},oldState||{}, {version:2,sessionId:sessionId,sourceOrder:raw.parts,seconds:seconds,presetId:presetId,cloudPreset:businessSnapshot().cloudPreset,focus:$('meetingFocus').value,sessionInstruction:$('sessionInstruction').value,tier:$('tier').value,checkpoints:checkpoints,finalInfo:finalInfo});
+    return ensureFieldSize({Title:title,ThemeId:themeId,ThemeName:field255(theme?.Title||spBinding?.themeName||'','Theme name'),EntryType:$('spType').value,EntryDate:new Date(($('spDate').value||localDate())+'T12:00:00').toISOString(),Status:$('spRecordStatus').value,Confidentiality:$('spConfidentiality').value,Attendees:$('attendeesInput').value,Project:field255($('projectInput').value,'Project'),Organization:field255($('spOrganization').value,'Organization'),Tags:$('spTags').value,SourceNotes_HTML:textHTML(raw.notes),LiveTranscript:raw.live,RefinedTranscript:raw.refined,Summary_HTML:sanitizeHTML(out.innerHTML),MeetingState_JSON:JSON.stringify(state)});
+  }
+  async function findTopicByStableId(token,id){
+    var rows=await graphPages(token,itemQuery(graphPath('topics')+'/items',{'$expand':'fields($select=Title,TopicId,ThemeId,IsDeleted)','$filter':"fields/TopicId eq '"+odata(id)+"'"}));
+    return rows.find(function(r){return r.fields?.TopicId===id})||null;
+  }
+  async function saveBusinessTopic(mode){
+    var token=await businessToken();await resolveBusinessSite(token);
+    if(mode==='new'){
+      if(spBinding)throw Error('The draft is already bound. Use Replace or New / detach draft.');
+      var fields=makeBusinessFields({});fields.TopicId=spDraftId;fields.OwnerId=spAccount.localAccountId||'';fields.OrganizerEmail=field255((spAccount.username||'').includes('@')?spAccount.username:'','Organizer');fields.IsDeleted=false;
+      var found=await findTopicByStableId(token,spDraftId);
+      if(found){var prior=await topicRecord(token,found.id);bindTopic(prior);saveNow();throw Error('A topic with this draft ID already exists (possibly a previous save). Bound to existing row; pull and verify before replacing.')}
+      // Handle unknown POST outcome using the unique stable ID, never create with another ID on retry.
+      var created=await graphCall(token,graphPath('topics')+'/items',{method:'POST',body:{fields:fields}});
+      var rowId=String(created.id||'');if(!rowId)throw Error('Save response did not include a row ID. Retry lookup using the same draft ID.');
+      spBinding={rowId:rowId,topicId:spDraftId,themeId:fields.ThemeId,themeName:fields.ThemeName,title:fields.Title,confidentiality:fields.Confidentiality,etag:''};saveNow();
+      var saved=await topicRecord(token,rowId);bindTopic(saved);spStateExtra=jsonField(saved.fields.MeetingState_JSON,{},'Meeting state');saveNow();
+      toast('Saved new topic #'+saved.id);logActivity('✓ Created Business_Topics #'+saved.id);
+    }else{
+      if(!spBinding||!spBinding.etag)throw Error('Pull the saved topic to establish its current version before replacing.');
+      var current=await topicRecord(token,spBinding.rowId);
+      if(current.fields.TopicId!==spBinding.topicId||itemTag(current)!==spBinding.etag)throw Error('Record changed since it was pulled/saved. Your local draft was retained. Pull latest before replacing.');
+      var old=jsonField(current.fields.MeetingState_JSON,{},'Meeting state'),fields=makeBusinessFields(old);
+      if(fields.ThemeId!==current.fields.ThemeId)throw Error('Theme changes are not supported while a record is bound.');
+      await graphCall(token,itemPath('topics',spBinding.rowId)+'/fields',{method:'PATCH',etag:spBinding.etag,body:fields});
+      var saved=await topicRecord(token,spBinding.rowId);bindTopic(saved);spStateExtra=jsonField(saved.fields.MeetingState_JSON,{},'Meeting state');saveNow();
+      toast('Business topic replaced');logActivity('✓ Replaced Business_Topics #'+saved.id+'; unrelated fields preserved.');
+    }
+    // A catalog refresh failure does not turn a successful write into an apparent failed save.
+    try{await loadBusinessTopics(token)}catch(e){logActivity('Topic saved; refresh the gallery manually: '+safeError(e))}
+  }
+  async function currentBound(token){
+    if(!spBinding)throw Error('Save or pull a business topic first.');
+    var r=await topicRecord(token,spBinding.rowId);
+    if(r.fields.TopicId!==spBinding.topicId||!itemTag(r))throw Error('Bound topic identity/version could not be verified.');
+    return r;
+  }
+  function advanceBindingAfterPatch(previous,updated){
+    // For surgical append/file/link edits, do NOT silently rebase a stale full editor.
+    if(spBinding&&spBinding.etag===itemTag(previous))bindTopic(updated);
+    else logActivity('Surgical save succeeded; the full draft is still based on an older version. Pull before replacing.');
+    saveNow();
+  }
+  async function appendBusinessSummary(){
+    var token=await businessToken(),r=await currentBound(token),f=r.fields;
+    var fresh=sanitizeHTML(out.innerHTML),plain=htmlText(fresh).trim(),oldPlain=htmlText(f.Summary_HTML||'').trim();
+    if(!plain)throw Error('No summary to append.');
+    var hash=await sourceHash(plain),state=jsonField(f.MeetingState_JSON,{},'Meeting state'),history=Array.isArray(state.appendHistory)?state.appendHistory:[];
+    if(history.includes(hash)||oldPlain===plain||(plain.length>20&&oldPlain.includes(plain))){toast('This summary is already present; nothing appended.');return}
+    var body=ensureFieldSize({Summary_HTML:(f.Summary_HTML||'')+'<hr><p><strong>Additional summary · '+esc(new Date().toLocaleString())+'</strong></p>'+fresh,MeetingState_JSON:JSON.stringify(Object.assign({},state,{appendHistory:history.concat(hash)}))});
+    await graphCall(token,itemPath('topics',r.id)+'/fields',{method:'PATCH',etag:itemTag(r),body:body});
+    var saved=await topicRecord(token,r.id);
+    // Keep stale-binding guard: the local editor shows the appended source, not the whole remote summary.
+    // Force pull before Replace, so it cannot accidentally erase the existing summary.
+    spBinding.etag='';saveNow();renderBusinessControls();toast('Summary appended. Pull the topic before replacing its combined minutes.');
+    logActivity('✓ Appended summary only to #'+r.id+' (source and unrelated fields unchanged).');
+  }
+  function renderAssets(){
+    var box=$('spAssets');box.replaceChildren();
+    function add(a,isFile){
+      var row=document.createElement('div');row.className='asset-item';
+      var label=document.createElement('span');label.textContent=isFile?(a.type||'File')+':':'Link:';row.append(label);
+      var url=safeLink(a.url),name=String(a.name||a.title||a.url||'Unnamed asset');
+      if(url){var l=document.createElement('a');l.href=url;l.target='_blank';l.rel='noopener noreferrer';l.textContent=name;row.append(l)}
+      else{var t=document.createElement('span');t.textContent=name;row.append(t)}
+      box.append(row);
+    }
+    spFiles.forEach(function(a){if(a&&typeof a==='object')add(a,true)});
+    spLinks.forEach(function(a){if(a&&typeof a==='object')add(a,false)});
+  }
+  async function saveBusinessLink(link){
+    var token=await businessToken(),r=await currentBound(token),links=arrayField(r.fields.LinksJSON,'LinksJSON');
+    if(links.some(function(x){return safeLink(x.url)===link.url})){toast('This link is already saved.');spLinks=links;renderAssets();saveNow();return}
+    links.push(link);
+    await graphCall(token,itemPath('topics',r.id)+'/fields',{method:'PATCH',etag:itemTag(r),body:ensureFieldSize({LinksJSON:JSON.stringify(links)})});
+    var updated=await topicRecord(token,r.id);spLinks=arrayField(updated.fields.LinksJSON,'LinksJSON');renderAssets();advanceBindingAfterPatch(r,updated);toast('Related link saved');
+  }
+  async function businessDrive(token){
+    if(!spDrive){var d=await graphCall(token,graphPath('files')+'/drive');if(!d.id)throw Error('Business_Files document-library drive not found.');spDrive=d.id}
+    return spDrive;
+  }
+  function assetName(topicId,assetId,name){
+    var clean=function(s){return String(s).replace(/[^a-z0-9._ -]/gi,'_').replace(/^[. ]+|[. ]+$/g,'')};
+    return clean(topicId).slice(0,70)+'__'+clean(assetId).slice(0,70)+'__'+(clean(name).slice(0,100)||'file');
+  }
+  async function linkBusinessAsset(token,asset){
+    var r=await currentBound(token),files=arrayField(r.fields.FilesJSON,'FilesJSON');
+    if(!files.some(function(x){return x.assetId===asset.assetId||x.itemId===asset.itemId})){
+      files.push(asset);
+      await graphCall(token,itemPath('topics',r.id)+'/fields',{method:'PATCH',etag:itemTag(r),body:ensureFieldSize({FilesJSON:JSON.stringify(files)})});
+      var updated=await topicRecord(token,r.id);spFiles=arrayField(updated.fields.FilesJSON,'FilesJSON');renderAssets();advanceBindingAfterPatch(r,updated);
+    }else{spFiles=files;renderAssets();saveNow()}
+  }
+  async function uploadBusinessFiles(assets){
+    var token=await businessToken(),drive=await businessDrive(token),count=0;
+    for(var a of assets){
+      if(!a.blob||!a.blob.size||a.blob.size>25*1024*1024)throw Error('Each file must be nonempty and no larger than 25 MB; '+count+' prior upload(s) processed.');
+      var r=await currentBound(token),files=arrayField(r.fields.FilesJSON,'FilesJSON');
+      if(files.some(function(x){return x.assetId===a.assetId})){count++;continue}
+      var name=assetName(r.fields.TopicId,a.assetId,a.name),base='/drives/'+encodeURIComponent(drive);
+      var item=await graphCall(token,base+'/root:/'+encodeURIComponent(name)+':/content',{method:'PUT',binary:a.blob});
+      if(!item.id)throw Error('Upload response did not identify the file. Check Business_Files for '+name+'.');
+      try{
+        var li=await graphCall(token,base+'/items/'+encodeURIComponent(item.id)+'/listItem?$expand=fields');
+        if(!li.id||!itemTag(li))throw Error('File metadata version unavailable.');
+        await graphCall(token,itemPath('files',li.id)+'/fields',{method:'PATCH',etag:itemTag(li),body:{Title:field255(a.name,'File title'),TopicId:r.fields.TopicId,ThemeId:r.fields.ThemeId,AssetId:a.assetId,AssetType:a.type,Confidentiality:r.fields.Confidentiality||'Personal'}});
+        await linkBusinessAsset(token,{assetId:a.assetId,driveId:drive,itemId:item.id,name:a.name,url:safeLink(item.webUrl),type:a.type});
+        count++;
+      }catch(e){throw Error('File "'+name+'" uploaded, but metadata or topic link may be incomplete. Use Recover file links or inspect the Business_Files library before retrying. '+safeError(e))}
+    }
+    toast(count+' file(s) processed; linked to current business topic.');
+  }
+  async function recoverBusinessFiles(){
+    var token=await businessToken(),r=await currentBound(token),drive=await businessDrive(token);
+    var rows=await graphPages(token,itemQuery(graphPath('files')+'/items',{'$expand':'fields($select=Title,TopicId,AssetId,AssetType)','$filter':"fields/TopicId eq '"+odata(r.fields.TopicId)+"'",'$top':'200'}));
+    var recovered=0;
+    for(var li of rows){
+      var f=li.fields||{};if(f.TopicId!==r.fields.TopicId||!f.AssetId)continue;
+      if(arrayField((await currentBound(token)).fields.FilesJSON,'FilesJSON').some(function(x){return x.assetId===f.AssetId}))continue;
+      var d=await graphCall(token,itemPath('files',li.id)+'/driveItem');
+      if(!d.id)continue;
+      await linkBusinessAsset(token,{assetId:f.AssetId,driveId:drive,itemId:d.id,name:f.Title||d.name,url:safeLink(d.webUrl),type:f.AssetType||'Other'});recovered++;
+    }
+    toast(recovered+' missing file link(s) recovered. Files without TopicId metadata require manual inspection.');
+  }
+
 
   (function initAutosave(){
     var raw=null,prevRaw=null;
@@ -1944,7 +2576,7 @@ var BAKED_CUSTOM_PRESETS = {};
     saveReady=true;
   })();
 
-  updateUI();
+  initBusinessUI();renderCheckpoints();updateUI();
 })();
 </script>
 </body>
