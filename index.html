@@ -212,6 +212,8 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
 #cpQuestions{display:grid;gap:5px}
 .cp-question{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:6px;align-items:center;font-size:12px}
 .cp-question select{border:1px solid var(--line);border-radius:6px;background:white;padding:3px}
+.cp-question textarea{grid-column:1/-1;box-sizing:border-box;width:100%;min-height:34px;border:1px solid var(--line);border-radius:6px;background:white;padding:5px 7px;font-size:12px;line-height:1.35;resize:vertical}
+.cp-question textarea:focus{outline:2px solid #93c5fd;outline-offset:1px}
 @media(max-width:600px){.biz-row label{flex:1 1 130px}.cp-question{grid-template-columns:1fr}}
 </style>
 </head>
@@ -2106,7 +2108,7 @@ var BAKED_CUSTOM_PRESETS = {};
   function normalizeCheckpoints(items){
     if(!items)return [];
     if(!Array.isArray(items)||items.some(function(x){return !x||typeof x.id!=='string'||typeof x.text!=='string'||!Number.isInteger(x.end)||x.end<0}))throw Error('Saved checkpoint history has an unsupported format. No draft was replaced.');
-    return items.map(function(x){return Object.assign({},x,{questions:Array.isArray(x.questions)?x.questions.filter(function(q){return q&&typeof q.text==='string'}):[]})});
+    return items.map(function(x){return Object.assign({},x,{questions:Array.isArray(x.questions)?x.questions.filter(function(q){return q&&typeof q.text==='string'}).map(function(q){return Object.assign({},q,{state:['Open','Addressed','Dismissed'].includes(q.state)?q.state:'Open',answer:typeof q.answer==='string'?q.answer:''})}):[]})});
   }
   function resetCheckpoints(){checkpoints=[];selectedCheckpointId='';finalInfo=null;renderCheckpoints()}
   function checkpointQuestions(text){
@@ -2116,7 +2118,7 @@ var BAKED_CUSTOM_PRESETS = {};
       if(heading){section=/suggested questions/i.test(heading[1]);return}
       if(!section)return;
       var m=line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.+)/);
-      if(m&&questions.length<20)questions.push({id:newId(),text:m[1].trim(),state:'Open'});
+      if(m&&questions.length<20)questions.push({id:newId(),text:m[1].trim(),state:'Open',answer:''});
     });
     return questions;
   }
@@ -2137,29 +2139,41 @@ var BAKED_CUSTOM_PRESETS = {};
     if(c.questions.length){
       var h=document.createElement('strong');h.textContent='Question review';list.append(h);
       c.questions.forEach(function(q){
-        var row=document.createElement('label');row.className='cp-question';var txt=document.createElement('span');txt.textContent=q.text;
-        var state=document.createElement('select');['Open','Addressed','Dismissed'].forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;state.append(o)});
+        var row=document.createElement('div');row.className='cp-question';var txt=document.createElement('span');txt.textContent=q.text;
+        var state=document.createElement('select');state.setAttribute('aria-label','Review status: '+q.text);['Open','Addressed','Dismissed'].forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;state.append(o)});
         state.value=['Open','Addressed','Dismissed'].includes(q.state)?q.state:'Open';
-        state.onchange=function(){q.state=state.value;saveNow()};row.append(txt,state);list.append(row);
+        state.onchange=function(){q.state=state.value;saveNow()};
+        var answer=document.createElement('textarea');answer.rows=2;answer.placeholder='Optional short answer or follow-up…';answer.setAttribute('aria-label','Answer or follow-up: '+q.text);answer.value=q.answer||'';
+        answer.oninput=function(){q.answer=answer.value;scheduleSave()};answer.onchange=saveNow;
+        row.append(txt,state,answer);list.append(row);
       });
     }
     $('cpCopy').disabled=false;$('cpClear').disabled=false;
   }
   $('cpHistory').onchange=function(){selectedCheckpointId=this.value;renderCheckpoints();scheduleSave()};
-  $('cpCopy').onclick=function(){var c=checkpoints.find(function(x){return x.id===selectedCheckpointId});if(c)copy(c.text).then(function(){toast('Interim brief copied')})};
+  $('cpCopy').onclick=function(){var c=checkpoints.find(function(x){return x.id===selectedCheckpointId});if(c)copy(checkpointCopyText(c)).then(function(){toast('Interim brief copied')})};
   $('cpClear').onclick=function(){
     if(aiOperation||spBusy)return;
     if(confirm('Clear all preliminary checkpoint history from the current draft? Existing final minutes and saved SharePoint records remain unchanged.')){
       resetCheckpoints();$('cpStatus').textContent='Checkpoint history cleared locally.';saveNow();
     }
   };
-  function checkpointContext(c){return JSON.stringify({at:new Date(c.at).toISOString(),scope:c.scope,coverage:{start:c.start,end:c.end},quality:c.quality,model:c.model,brief:c.text,questions:c.questions.map(function(q){return{text:q.text,state:q.state}})})}
+  function questionReview(q){return {text:q.text,state:q.state,userAnswer:q.answer||''}}
+  function hasQuestionReview(q){return (q.state&&q.state!=='Open')||!!(q.answer||'').trim()}
+  function checkpointCopyText(c){
+    var reviewed=c.questions.filter(hasQuestionReview);
+    return c.text+(reviewed.length?'\n\n## Question review — user annotations\n'+reviewed.map(function(q){return '- '+q.text+' ['+q.state+']'+((q.answer||'').trim()?'\n  Answer / follow-up: '+q.answer.trim():'')}).join('\n'):'');
+  }
+  function checkpointContext(c){return JSON.stringify({at:new Date(c.at).toISOString(),scope:c.scope,coverage:{start:c.start,end:c.end},quality:c.quality,model:c.model,brief:c.text,questions:c.questions.map(questionReview)})}
+  function earlierQuestionReviews(prior){
+    return checkpoints.filter(function(c){return c!==prior}).map(function(c){return {checkpoint:checkpoints.indexOf(c)+1,at:new Date(c.at).toISOString(),questions:c.questions.filter(hasQuestionReview).map(questionReview)}}).filter(function(c){return c.questions.length});
+  }
   function getFinalPrompt(){
     var source=getFullPromptText();
     source+='\n\nFINAL SYNTHESIS RULES: This is final minutes, not an interim brief. The pre-meeting purpose, agenda, research and pasted AI conversations are NOT evidence of what participants said or agreed to. Review the actual discussion against the agenda, distinguishing addressed, partially addressed and unanswered objectives/questions. Do not invent answers, treat prior research as a participant statement, or present an unverified assertion as independently established. Treat the actual meeting transcript, manually entered meeting notes and relevant selected snips as primary meeting material. The more accurate audio-derived transcript supersedes rough dictation only where they describe the same discussion; use rough dictation to fill missing coverage. Do not count two representations twice. Failed or missing slices, conflicting or uncertain statements, proposals versus confirmed decisions, and unknown owners/dates must be identified rather than invented.';
     if(checkpoints.length){
       source+='\n\nPRELIMINARY CHECKPOINT HISTORY (AI-generated, not independent evidence; use full primary source to verify or correct every material claim):\n'+checkpoints.map(checkpointContext).join('\n\n');
-      source+='\nConsolidate all relevant preliminary questions, changes and unresolved issues; do not treat a user-marked addressed question as evidence of an answer not in the raw discussion.';
+      source+='\nConsolidate all relevant preliminary questions, changes and unresolved issues; a user-marked addressed question alone is not evidence of an answer. Fields named userAnswer are manually entered meeting notes or follow-ups, not AI-generated answers. Attribute them to the manually entered notes, preserve exact figures, distinguish confirmed answers from tentative notes or follow-ups, and flag discrepancies with the transcript rather than inventing a resolution.';
     }
     return source;
   }
@@ -2191,7 +2205,12 @@ var BAKED_CUSTOM_PRESETS = {};
       prefix+='\nMeeting: '+$('title').value+'\nProject: '+$('projectInput').value+'\nAdditional focus: '+$('meetingFocus').value+'\nReview scope: '+plan.scope+'; finalized text characters '+plan.start+' to '+plan.end+'.\n';
       prefix+=preparationContext(prep,plan.includeBriefing);
       // Full rebase includes the full current source, but retains historical brief as explicitly tentative.
-      if(prior)prefix+='\nPRIOR ROLLING BRIEF AND QUESTION REVIEW (provisional; may be stale):\n'+checkpointContext(prior)+'\n';
+      if(prior){
+        prefix+='\nPRIOR ROLLING BRIEF AND QUESTION REVIEW (AI brief is provisional; user annotations may be newer):\n'+checkpointContext(prior)+'\n';
+        var earlierReviews=earlierQuestionReviews(prior);
+        if(earlierReviews.length)prefix+='\nEARLIER USER QUESTION REVIEWS (including notes added since those checkpoints):\n'+JSON.stringify(earlierReviews)+'\n';
+        prefix+='Treat userAnswer as a manually entered answer, note or follow-up. Preserve exact figures, distinguish tentative from confirmed information, and flag conflicts with the meeting source. A review status alone does not establish an answer. Prioritize still-unresolved questions instead of repeating already-addressed ones unless clarification is needed.\n';
+      }
       prefix+='\n\nACTUAL MEETING SOURCE SNAPSHOT ('+(plan.start?'new finalized text only':'all finalized text so far')+'):\n'+(plan.delta||'(No actual meeting text in this snapshot; do not infer it from the briefing.)');
       if(prefix.length>180000)throw Error('Checkpoint input exceeds the single-request safety limit. No text was truncated; use a smaller source segment or export the transcript.');
       $('cpStatus').textContent=plan.scope+' · captured at '+new Date(at).toLocaleTimeString()+(plan.preparationOnly?' · preparing for the discussion.':' · recording may continue.');
