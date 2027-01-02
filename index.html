@@ -99,11 +99,36 @@ textarea.page::placeholder{color:#94A3B8;font-size:14px;line-height:1.5}
 
 /* NOTES AREA & GHOST PLACEHOLDER */
 .notes{display:flex;flex-direction:column;min-height:calc(100vh - 90px);transition:all .2s ease}
+/* Expanded reading workspace: use the original controls and one scroll surface. */
+body.notes-expanded{overflow:hidden}
+body.notes-expanded::before{content:"";position:fixed;inset:0;background:rgba(15,23,42,.34);z-index:999}
 .notes.overlay-mode{
-  position:fixed;inset:16px;z-index:1000;max-height:calc(100vh - 32px);min-height:calc(100vh - 32px);
-  box-shadow:0 16px 48px rgba(15,23,42,.32);
+  position:fixed;inset:16px;z-index:1000;width:auto;height:auto;max-height:none;min-height:0;
+  overflow-y:auto;overscroll-behavior:contain;scroll-padding-top:110px;
+  box-shadow:0 16px 48px rgba(15,23,42,.32);transition:none
 }
-.notes.overlay-mode .out{max-height:none;font-size:17px;max-width:920px;margin:0 auto;width:100%}
+.notes.overlay-mode>*{flex-shrink:0}
+.notes.overlay-mode .notes-head{position:sticky;top:0;z-index:5;background:var(--paper);box-shadow:0 2px 8px rgba(15,23,42,.07)}
+.notes.overlay-mode #out{flex:1 0 auto;max-height:none;min-height:min(46vh,460px);overflow-y:visible;font-size:17px;max-width:1280px;min-width:0;overflow-wrap:anywhere;margin:0 auto;width:100%;padding:clamp(18px,3vw,36px)}
+.notes.overlay-mode .out h2,.notes.overlay-mode .out h3{font-size:15px}
+.notes-view-switch{display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:#f1f5f9;border:1px solid var(--line);border-radius:8px;padding:3px}
+.notes-view-switch button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.notes-head-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.notes-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px 0;color:var(--navy);font-size:13px;font-weight:600}
+.notes.overlay-mode .section-expand{display:none}
+.notes.overlay-mode[data-focus-view="minutes"] #checkpointPanel{display:none}
+.notes.overlay-mode[data-focus-view="intelligence"] #out,
+.notes.overlay-mode[data-focus-view="intelligence"] #minutesSectionHead,
+.notes.overlay-mode[data-focus-view="intelligence"] .styleRow,
+.notes.overlay-mode[data-focus-view="intelligence"] #meetingInstructionsPanel,
+.notes.overlay-mode[data-focus-view="intelligence"] #sumBtn,
+.notes.overlay-mode[data-focus-view="intelligence"]>.actions{display:none}
+.notes-recording-hint{font-size:12px;color:#b91c1c;font-weight:600}
+@media(max-width:600px){
+  .notes.overlay-mode{inset:6px;scroll-padding-top:145px}
+  .notes.overlay-mode .notes-head{padding:10px 12px}
+  .notes.overlay-mode #out{font-size:16px;padding:16px}
+}
 .notes-head{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .notes-head h2{margin:0;font-size:19px;font-weight:600;color:var(--navy)}
 .styleRow{display:flex;gap:8px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:#F8FAFC}
@@ -214,7 +239,15 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
 .cp-question select{border:1px solid var(--line);border-radius:6px;background:white;padding:3px}
 .cp-question textarea{grid-column:1/-1;box-sizing:border-box;width:100%;min-height:34px;border:1px solid var(--line);border-radius:6px;background:white;padding:5px 7px;font-size:12px;line-height:1.35;resize:vertical}
 .cp-question textarea:focus{outline:2px solid #93c5fd;outline-offset:1px}
-@media(max-width:600px){.biz-row label{flex:1 1 130px}.cp-question{grid-template-columns:1fr}}
+.notes.overlay-mode #checkpointPanel{padding:0 clamp(14px,3vw,36px)}
+.notes.overlay-mode #checkpointPanel>summary{font-size:16px;padding:14px 0}
+.notes.overlay-mode .checkpoint-body{max-width:1280px;width:100%;margin:0 auto;gap:12px;padding-bottom:20px}
+.notes.overlay-mode .cp-out{max-height:none;min-height:0;overflow-y:visible;font-size:17px;line-height:1.65;min-width:0;overflow-wrap:anywhere;padding:clamp(14px,2vw,24px)}
+.notes.overlay-mode .ai-preview{max-height:none;font-size:15px}
+.notes.overlay-mode #cpQuestions{gap:10px}
+.notes.overlay-mode .cp-question{font-size:15px;grid-template-columns:minmax(0,1fr) 138px;gap:8px;padding:10px 0 12px;border-bottom:1px solid #dbe7f5}
+.notes.overlay-mode .cp-question textarea{font-size:14px;min-height:48px;padding:7px 9px}
+@media(max-width:600px){.biz-row label{flex:1 1 130px}.cp-question,.notes.overlay-mode .cp-question{grid-template-columns:1fr}.notes.overlay-mode .cp-out{font-size:16px}}
 </style>
 </head>
 <body>
@@ -395,9 +428,16 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
   <!-- STUDY NOTES & GRAPH SYNC -->
   <aside class="card notes" id="notesCard" aria-label="Notes">
     <div class="notes-head">
-      <h2>Meeting Minutes &amp; Tasks</h2>
-      <div style="display:flex;gap:8px;align-items:center">
-        <button class="btn sm" id="expandBtn" title="Expand full screen">⛶ Expand</button>
+      <div>
+        <h2 id="notesHeading">Meeting Minutes &amp; Tasks</h2>
+        <span id="notesRecordingHint" class="notes-recording-hint" hidden>Recording continues · minimize to access recording controls</span>
+      </div>
+      <div class="notes-head-controls">
+        <div id="notesViewSwitch" class="notes-view-switch" role="group" aria-label="Expanded reading view" hidden>
+          <button class="btn sm" id="notesMinutesView" type="button" aria-pressed="true">Final minutes</button>
+          <button class="btn sm" id="notesIntelligenceView" type="button" aria-pressed="false">Live intelligence</button>
+        </div>
+        <button class="btn sm" id="expandBtn" type="button" title="Expand meeting minutes and live intelligence" aria-expanded="false" aria-controls="notesCard">⛶ Expand</button>
         <button class="btn primary" id="sumBtn" disabled title="Generate final minutes from all available source text and completed checkpoint history">Final summary with AI</button>
       </div>
     </div>
@@ -407,7 +447,7 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
       <button class="btn sm" id="editInst">Edit instructions</button>
     </div>
     <label class="focus-row">Additional focus <input id="meetingFocus" placeholder="Optional focus for this meeting only"></label>
-    <details class="business-panel"><summary>Meeting-only instructions</summary><div class="business-body"><textarea id="sessionInstruction" rows="3" placeholder="Optional replacement instructions for this meeting’s final summary; the reusable preset stays unchanged." style="font:inherit;resize:vertical;padding:8px;border:1px solid var(--line);border-radius:6px"></textarea></div></details>
+    <details class="business-panel" id="meetingInstructionsPanel"><summary>Meeting-only instructions</summary><div class="business-body"><textarea id="sessionInstruction" rows="3" placeholder="Optional replacement instructions for this meeting’s final summary; the reusable preset stays unchanged." style="font:inherit;resize:vertical;padding:8px;border:1px solid var(--line);border-radius:6px"></textarea></div></details>
 
     <details class="cfg" id="cfg">
       <summary>AI provider &amp; settings</summary>
@@ -444,6 +484,7 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
           <button class="btn primary sm" id="checkpointBtn" title="Generate a preliminary brief using the newly finalized transcript; recording continues">⚡ Interim summary</button>
           <label>Review scope <select id="checkpointScope"><option value="incremental">New discussion + prior brief</option><option value="full">Full meeting so far</option></select></label>
           <label style="display:flex;align-items:center;gap:4px"><input id="cpIncludeSnips" type="checkbox"> Include selected snips</label>
+          <button class="btn sm section-expand" id="cpExpandBtn" type="button" title="Open the live intelligence brief and question review in a larger reading view" aria-controls="notesCard">⛶ Expand brief</button>
           <button class="btn sm" id="cpCopy">Copy brief</button>
           <button class="btn sm" id="cpClear">Clear checkpoints</button>
         </div>
@@ -460,6 +501,7 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
     <div id="streamPreview" class="ai-preview" hidden aria-label="Streaming draft; existing summary not yet replaced"></div>
     <div style="padding:0 20px 6px" id="cancelAIWrap" hidden><button class="btn sm" id="cancelAI" type="button">Cancel AI request</button></div>
 
+    <div class="notes-section-head" id="minutesSectionHead"><span>Final minutes</span><button class="btn sm section-expand" id="summaryExpandBtn" type="button" title="Expand the editable meeting minutes" aria-controls="notesCard">⛶ Expand minutes</button></div>
     <div class="out" id="out" contenteditable="true" spellcheck="true" data-placeholder="Meeting minutes will appear here after clicking Summarize, or click/paste notes directly from Teams or Claude here..."></div>
 
     <!-- COLLAPSIBLE ACTIVITY PANEL -->
@@ -937,6 +979,7 @@ var BAKED_CUSTOM_PRESETS = {};
     if(typeof renderSnipControls==='function')renderSnipControls(active);
     $('recBtn').disabled=!!(!wantListening&&(spBusy||aiOperation||audioBusy||mediaBusy||snipBusy||recFinishing));
     renderRibbon();
+    syncNotesRecordingHint();
     scheduleSave();
   }
   page.addEventListener('input',updateUI);
@@ -953,10 +996,60 @@ var BAKED_CUSTOM_PRESETS = {};
     updateUI();
   });
 
-  /* Expand Overlay */
-  $('expandBtn').addEventListener('click',function(){
-    var isMax=$('notesCard').classList.toggle('overlay-mode');
-    this.textContent=isMax?'🗗 Minimize':'⛶ Expand';
+  /* Expanded reading workspace. Presentation only: do not clone, reset, or regenerate notes. */
+  var notesViewOpen=false,notesReturnFocus=null,notesReturnScroll=null,notesPriorCheckpointOpen=false,notesInertSiblings=[];
+  function syncNotesRecordingHint(){
+    // Even when the transcript panel is behind the overlay, capture continues.
+    $('notesRecordingHint').hidden=!(notesViewOpen&&(wantListening||mediaRec||recFinishing));
+  }
+  function selectNotesView(view){
+    var card=$('notesCard'),intelligence=view==='intelligence';
+    card.dataset.focusView=intelligence?'intelligence':'minutes';
+    $('notesHeading').textContent=intelligence?'Live Meeting Intelligence':'Meeting Minutes & Tasks';
+    $('notesMinutesView').setAttribute('aria-pressed',String(!intelligence));
+    $('notesIntelligenceView').setAttribute('aria-pressed',String(intelligence));
+    if(intelligence)$('checkpointPanel').open=true;
+    card.scrollTop=0;
+  }
+  function openNotesView(view,trigger){
+    var card=$('notesCard');
+    if(!notesViewOpen){
+      notesViewOpen=true;notesReturnFocus=trigger||document.activeElement;
+      notesReturnScroll={x:window.scrollX,y:window.scrollY};notesPriorCheckpointOpen=$('checkpointPanel').open;
+      // Prevent the obscured transcript/workspace controls from receiving keyboard focus.
+      notesInertSiblings=Array.from(card.parentElement.children).filter(function(el){return el!==card&&!el.inert});
+      notesInertSiblings.forEach(function(el){el.inert=true});
+      card.classList.add('overlay-mode');document.body.classList.add('notes-expanded');
+      $('notesViewSwitch').hidden=false;
+      $('expandBtn').textContent='🗗 Minimize';$('expandBtn').title='Return to the normal two-column view (Esc)';
+      $('expandBtn').setAttribute('aria-expanded','true');
+    }
+    selectNotesView(view);syncNotesRecordingHint();
+    $('expandBtn').focus({preventScroll:true});
+  }
+  function closeNotesView(){
+    if(!notesViewOpen)return;
+    var card=$('notesCard'),trigger=notesReturnFocus,scroll=notesReturnScroll;
+    notesViewOpen=false;notesReturnFocus=null;notesReturnScroll=null;
+    card.classList.remove('overlay-mode');delete card.dataset.focusView;document.body.classList.remove('notes-expanded');
+    notesInertSiblings.forEach(function(el){el.inert=false});notesInertSiblings=[];
+    $('checkpointPanel').open=notesPriorCheckpointOpen;
+    $('notesHeading').textContent='Meeting Minutes & Tasks';$('notesViewSwitch').hidden=true;
+    $('expandBtn').textContent='⛶ Expand';$('expandBtn').title='Expand meeting minutes and live intelligence';
+    $('expandBtn').setAttribute('aria-expanded','false');syncNotesRecordingHint();
+    if(scroll)window.scrollTo(scroll.x,scroll.y);
+    if(trigger&&trigger.isConnected&&trigger.getClientRects().length)trigger.focus({preventScroll:true});
+    else $('expandBtn').focus({preventScroll:true});
+  }
+  $('expandBtn').onclick=function(){if(notesViewOpen)closeNotesView();else openNotesView('minutes',this)};
+  $('summaryExpandBtn').onclick=function(){openNotesView('minutes',this)};
+  $('cpExpandBtn').onclick=function(){openNotesView('intelligence',this)};
+  $('notesMinutesView').onclick=function(){selectNotesView('minutes')};
+  $('notesIntelligenceView').onclick=function(){selectNotesView('intelligence')};
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'&&notesViewOpen&&!e.defaultPrevented&&!e.isComposing&&!document.querySelector('dialog[open]')){
+      e.preventDefault();closeNotesView();
+    }
   });
 
   /* Live Speech with Pause Guard & Deduplication Shield */
